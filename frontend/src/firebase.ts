@@ -1,4 +1,4 @@
-import {collection, enableIndexedDbPersistence, getFirestore} from "firebase/firestore";
+import {collection, enableIndexedDbPersistence, initializeFirestore} from "firebase/firestore";
 import {initializeApp} from "firebase/app";
 import {browserLocalPersistence, getAuth, setPersistence} from "firebase/auth";
 import {getDatabase} from "firebase/database";
@@ -19,7 +19,7 @@ const firebaseConfig = {
 
 export const firebaseApp = initializeApp(firebaseConfig);
 export const auth = getAuth(firebaseApp);
-export const db = getFirestore(firebaseApp);
+export const db = initializeFirestore(firebaseApp, {experimentalForceLongPolling: true});
 export const realtime_db = getDatabase(firebaseApp);
 const liveStreamDbUrl = "https://waitlist-watcher-live-events.firebaseio.com";
 export const live_realtime_db = getDatabase(firebaseApp, liveStreamDbUrl);

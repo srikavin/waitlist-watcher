@@ -125,7 +125,7 @@ function App() {
                     getDocFromCache(semesterDoc).then(e => setCourseListing(e.get("courses")));
                 });
             }
-        });
+        }).catch(error => console.error('Course listing failed', error));
     }, [semester])
 
     const [isPro, setIsPro] = useState(false);

@@ -511,7 +511,7 @@ export function CourseListing(props: CourseListingProps) {
     useEffect(() => {
         const removeListener = onSnapshot(doc(semester.courseDataCollection, prefix).withConverter(FSCourseDataConverter), (doc) => {
             setCourses(doc.data());
-        });
+        }, error => console.error('Department listener failed', error));
 
         return () => {
             removeListener();
