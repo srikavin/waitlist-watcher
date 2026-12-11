@@ -24,9 +24,10 @@ jobs:
         run: |
           node util/update-semesters.mjs
           if ! git diff --quiet -- common/config.json firestore.indexes.json; then
+            node frontend/scripts/generate-sitemap.mjs
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git add common/config.json firestore.indexes.json
+            git add common/config.json firestore.indexes.json frontend/public/sitemap.xml
             git commit -m 'Update published semesters from Testudo'
             git push
             echo 'changed=true' >> "$GITHUB_OUTPUT"
