@@ -135,7 +135,21 @@ export const count_watchers =
             timeoutSeconds: 30,
             maxInstances: 2
         })
-        .https.onCall(async (data, context) => {
+        .https.onCall(async data => {
             const {countWatchers} = await import("./count_watchers");
-            return countWatchers(data, context);
+            return countWatchers(data);
+        });
+
+export const most_watched_courses =
+    functions
+        .region('us-east4')
+        .runWith({
+            invoker: "public",
+            memory: "256MB",
+            timeoutSeconds: 30,
+            maxInstances: 2,
+        })
+        .https.onCall(async data => {
+            const {mostWatchedCourses} = await import("./most_watched_courses");
+            return mostWatchedCourses(data);
         });

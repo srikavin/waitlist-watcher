@@ -1,32 +1,39 @@
+import {DataSnapshot, getDatabase} from "firebase-admin/database";
 import {app} from "./common/app";
-import {getDatabase} from "firebase-admin/database";
-import {CallableContext} from "firebase-functions/v1/https";
+import {SEMESTER_DEFINITIONS} from "./common/config";
 
 const rtdb = getDatabase(app);
 
-export async function countWatchers(data: any, context: CallableContext) {
-    const semester: string | undefined = data.semester;
-    const course: string | undefined = data.course;
-    const section: string | undefined = data.section;
-    let key;
+export function isKnownSemester(value: unknown): value is string {
+    return SEMESTER_DEFINITIONS.some(({id}) => id === value);
+}
 
-    if (!semester || !course) {
-        return {success: false, error: 'missing semester or course'};
+export function courseWatchers(direct: DataSnapshot, sections: DataSnapshot): Set<string> {
+    const users = new Set<string>();
+    const collect = (user: DataSnapshot) => { users.add(user.key!); };
+    direct.forEach(collect);
+    sections.forEach(section => { section.forEach(collect); });
+    return users;
+}
+
+function isCode(value: unknown): value is string {
+    return typeof value === "string" && /^[a-z0-9]+$/i.test(value);
+}
+
+export async function countWatchers(data: {semester?: unknown; course?: unknown; section?: unknown} | null) {
+    const {semester, course, section} = data ?? {};
+    if (!isKnownSemester(semester) || !isCode(course) || (section != null && section !== "" && !isCode(section))) {
+        return {success: false, error: "Invalid semester, course or section"};
     }
 
+    const sections = rtdb.ref(`section_subscriptions/${semester}/${course}`);
     if (section) {
-        key = rtdb.ref('section_subscriptions').child(semester).child(course).child(section);
-    } else {
-        key = rtdb.ref('course_subscriptions').child(semester).child(course);
+        return {success: true, count: (await sections.child(section).get()).numChildren()};
     }
 
-    console.log(data);
-
-    if (!key) {
-        return {success: false, error: 'invalid request'};
-    }
-
-    const contents = Object.keys((await rtdb.ref(key).once('value')).val() ?? {});
-
-    return {success: true, count: contents.length};
+    const [direct, bySection] = await Promise.all([
+        rtdb.ref(`course_subscriptions/${semester}/${course}`).get(),
+        sections.get(),
+    ]);
+    return {success: true, count: courseWatchers(direct, bySection).size};
 }
