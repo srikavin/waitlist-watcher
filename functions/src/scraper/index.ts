@@ -9,6 +9,8 @@ import {compare} from "fast-json-patch";
 import {generateEvents} from "./generate_events";
 import {getSectionInformation} from "./scraper";
 import {FSCourseDataDocument, FSEventsDocument} from "../common/firestore";
+import {getDatabase} from "firebase-admin/database";
+import {app} from "../common/app";
 
 const BUCKET_SNAPSHOT_PREFIX = (semester: string, department: string) => `${semester}/snapshots/${department}/`
 const BUCKET_EVENTS_PREFIX = (semester: string, department: string) => `${semester}/events/${department}/`
@@ -19,14 +21,14 @@ const getPrefixWeight = (prefix: string): number => {
     return Math.max(1, Math.floor(Number.isFinite(rawWeight) ? rawWeight : 1));
 };
 
-const buildWeightedPrefixSchedule = (prefixes: string[]): string[] => {
+const buildWeightedPrefixSchedule = (prefixes: string[], boosts: Record<string, number> = {}): string[] => {
     if (prefixes.length === 0) {
         return [];
     }
 
     const items = prefixes.map((prefix, index) => ({
         prefix,
-        weight: getPrefixWeight(prefix),
+        weight: getPrefixWeight(prefix) + (boosts[prefix] ?? 0),
         current: 0,
         index,
     }));
@@ -60,10 +62,52 @@ const buildWeightedPrefixSchedule = (prefixes: string[]): string[] => {
 const SEASONAL_TERM_CODES = ["05", "12"] as const;
 export type ScrapeTier = "primary" | "seasonal";
 
-const weightedPrefixesForSemester = (semester: string): string[] => {
+const weightedPrefixesForSemester = (semester: string, boosts: Record<string, number> = {}): string[] => {
     const configuredPrefixes = SEMESTER_DEFINITIONS.find(({id}) => id === semester)?.prefixes;
-    return buildWeightedPrefixSchedule(configuredPrefixes?.length ? configuredPrefixes : SCRAPER_CONFIG.prefixes);
+    return buildWeightedPrefixSchedule(configuredPrefixes?.length ? configuredPrefixes : SCRAPER_CONFIG.prefixes, boosts);
 };
+
+async function watcherBoosts(semester: string): Promise<Record<string, number>> {
+    const db = getDatabase(app);
+    const [courses, sections, departments] = await Promise.all([
+        db.ref(`course_subscriptions/${semester}`).get(),
+        db.ref(`section_subscriptions/${semester}`).get(),
+        db.ref(`department_subscriptions/${semester}`).get(),
+    ]);
+    const watchers = new Map<string, Set<string>>();
+    const add = (department: string, subscribers: unknown) => {
+        if (!department || !subscribers || typeof subscribers !== "object") return;
+        const users = watchers.get(department) ?? new Set<string>();
+        Object.keys(subscribers).forEach(user => users.add(user));
+        watchers.set(department, users);
+    };
+    const prefix = (course: string) => course.toUpperCase().match(/^[A-Z]+/)?.[0] ?? "";
+    for (const [course, subscribers] of Object.entries(courses.val() ?? {})) add(prefix(course), subscribers);
+    for (const [course, courseSections] of Object.entries(sections.val() ?? {})) {
+        if (!courseSections || typeof courseSections !== "object") continue;
+        for (const subscribers of Object.values(courseSections)) add(prefix(course), subscribers);
+    }
+    for (const [department, subscribers] of Object.entries(departments.val() ?? {})) add(department.toUpperCase(), subscribers);
+    const ranked = Array.from(watchers.entries()).filter(([, users]) => users.size > 0)
+        .sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]));
+    return Object.fromEntries(ranked.map(([department], index) => [department, index < 6 ? 3 : index < 11 ? 2 : index < 25 ? 1 : 0]));
+}
+
+type Schedule = {semester: string; prefixes: string[]};
+
+async function loadSchedule(semester: string): Promise<Schedule> {
+    const boosts = await watcherBoosts(semester).catch(error => {
+        console.error("Could not load watcher weights; using activity weights", semester, error);
+        return {};
+    });
+    return {semester, prefixes: weightedPrefixesForSemester(semester, boosts)};
+}
+
+function usableSchedules(schedules: Schedule[] | undefined, semesters: string[]): schedules is Schedule[] {
+    return Array.isArray(schedules) && schedules.length === semesters.length &&
+        schedules.every(({semester, prefixes}, i) =>
+            semester === semesters[i] && Array.isArray(prefixes) && prefixes.length > 0);
+}
 
 const latestSemesterForTermCode = (termCode: string): string | undefined => {
     const semesters = SEMESTER_DEFINITIONS
@@ -300,37 +344,47 @@ export const scraperLauncher = async (request: Request, forcedTier?: ScrapeTier)
     if (scrapeSemesters.length === 0) {
         return {status: 200, body: {skipped: "No semesters available for scrape tier"}};
     }
-    const schedules = scrapeSemesters.map(semester => ({semester, prefixes: weightedPrefixesForSemester(semester)}));
-    if (schedules.some(({prefixes}) => prefixes.length === 0)) {
-        return {status: 503, body: "No prefixes configured"};
-    }
-    const longestSchedule = Math.max(...schedules.map(({prefixes}) => prefixes.length));
-
     const triggerStateId = tier === "primary" ? "state" : "seasonal-state";
     const triggerDataRef = fsdb.collection("trigger_data").doc(triggerStateId);
-    const prefixIndex = await measure("firestore.claim_batch", () => fsdb.runTransaction(async transaction => {
+    const claimBatch = (fresh?: Schedule[]) => fsdb.runTransaction(async transaction => {
         const snapshot = await transaction.get(triggerDataRef);
         const state = snapshot.exists ? snapshot.data()! : {};
         if (Date.parse(state.lastScheduledTime) >= Date.parse(publishedAt)) {
             return null;
         }
-        const index = Number(state.prefixIndex ?? 0) % longestSchedule;
+        const resume = state.prefixIndex > 0 && usableSchedules(state.schedules, scrapeSemesters);
+        const schedules: Schedule[] | undefined = resume ? state.schedules : fresh;
+        if (!schedules) return "refresh" as const;
+
+        const length = Math.max(...schedules.map(({prefixes}) => prefixes.length));
+        const index = resume ? Number(state.prefixIndex) % length : 0;
+        const count = Math.min(SCRAPER_CONFIG.batch_size, length - index);
         transaction.set(triggerDataRef, {
             ...state,
-            prefixIndex: (index + SCRAPER_CONFIG.batch_size) % longestSchedule,
+            prefixIndex: (index + count) % length,
+            schedules,
             lastScheduledTime: publishedAt,
         });
-        return index;
-    }));
-    if (prefixIndex === null) {
+        return {index, schedules, count};
+    });
+
+    let claim = await measure("firestore.claim_batch", () => claimBatch());
+    while (claim === "refresh") {
+        const schedules = await Promise.all(scrapeSemesters.map(loadSchedule));
+        if (!usableSchedules(schedules, scrapeSemesters)) {
+            return {status: 503, body: "No prefixes configured"};
+        }
+        claim = await claimBatch(schedules);
+    }
+    if (claim === null) {
         return {status: 200, body: {skipped: "Already claimed scheduled run"}};
     }
-    console.log("Scraping batch of size", SCRAPER_CONFIG.batch_size, "at index", prefixIndex);
+    console.log("Scraping batch of size", claim.count, "at index", claim.index);
 
     const batch: {semester: string; prefix: string}[] = [];
-    for (const {semester, prefixes} of schedules) {
-        for (let i = 0; i < SCRAPER_CONFIG.batch_size; ++i) {
-            const prefix = prefixes[(prefixIndex + i) % prefixes.length];
+    for (const {semester, prefixes} of claim.schedules) {
+        for (let i = 0; i < claim.count; ++i) {
+            const prefix = prefixes[(claim.index + i) % prefixes.length];
             batch.push({semester, prefix});
         }
     }
