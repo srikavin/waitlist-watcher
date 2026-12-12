@@ -74,6 +74,7 @@ function PageRenderer() {
 function App() {
     const [user, setUser] = useState<User>();
     const [courseListing, setCourseListing] = useState([]);
+    const [loadedListingSemester, setLoadedListingSemester] = useState<string>();
     const location = useLocation();
     const navigate = useNavigate();
     let [searchParams, _] = useSearchParams({semester: CURRENT_SEMESTER_ID});
@@ -115,17 +116,24 @@ function App() {
         if (!(semester in semesters)) {
             return;
         }
+        let cancelled = false;
         const semesterDoc = doc(db, `course_listing/${semester}`);
         getDocFromCache(semesterDoc).catch(() => getDocFromServer(semesterDoc)).then((e) => {
             const listing = e.get("courses");
             if (listing) {
-                setCourseListing(listing);
+                if (!cancelled) setCourseListing(listing);
             } else {
-                clearIndexedDbPersistence(db).then(() => {
-                    getDocFromCache(semesterDoc).then(e => setCourseListing(e.get("courses")));
+                return clearIndexedDbPersistence(db).then(() => getDocFromCache(semesterDoc)).then(e => {
+                    if (!cancelled) setCourseListing(e.get("courses") ?? []);
                 });
             }
-        }).catch(error => console.error('Course listing failed', error));
+        }).catch(error => {
+            console.error('Course listing failed', error);
+            if (!cancelled) setCourseListing([]);
+        }).finally(() => {
+            if (!cancelled) setLoadedListingSemester(semester);
+        });
+        return () => { cancelled = true; };
     }, [semester])
 
     const [isPro, setIsPro] = useState(false);
@@ -159,7 +167,8 @@ function App() {
         semester: semesters[semester],
         semesters,
         setSemester: setSemester,
-        courseListing
+        courseListing: loadedListingSemester === semester ? courseListing : [],
+        courseListingLoading: loadedListingSemester !== semester,
     }
 
     if (!(semester in semesters)) {

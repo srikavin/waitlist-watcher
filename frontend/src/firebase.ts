@@ -28,6 +28,7 @@ getAnalytics(firebaseApp);
 
 export const testNotifyFunction = httpsCallable(functions, 'test_notification');
 export const countWatchersFunction = httpsCallable(functions, 'count_watchers');
+export const mostWatchedCoursesFunction = httpsCallable(functions, 'most_watched_courses');
 
 setPersistence(auth, browserLocalPersistence);
 enableIndexedDbPersistence(db).catch(console.error);

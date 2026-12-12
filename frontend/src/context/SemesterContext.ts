@@ -16,6 +16,7 @@ type SemesterContextValue = {
     semesters: Record<Semester, SemesterInfo>
     setSemester: (semester: Semester) => void
     courseListing: string[]
+    courseListingLoading: boolean
 };
 
 const SemesterContext = createContext<SemesterContextValue | undefined>(undefined);

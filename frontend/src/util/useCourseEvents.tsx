@@ -1,23 +1,25 @@
 import {useEffect, useState} from "react";
 import {doc, onSnapshot} from "firebase/firestore";
-import {FSEventsConverter} from "@/common/firestore";
+import type {CourseEvent} from "@/common/events";
 import {useSemesterContext} from "@/frontend/src/context/SemesterContext";
 
 export function useCourseEvents(name: string) {
-    const {semester, semesters} = useSemesterContext();
+    const {semester} = useSemesterContext();
 
-    const [events, setEvents] = useState<Array<any>>([])
+    const [result, setResult] = useState<{key: string; events: CourseEvent[]}>({key: "", events: []});
+    const key = `${semester.id}:${name}`;
 
     useEffect(() => {
-        return onSnapshot(doc(semester.eventsCollection, name).withConverter(FSEventsConverter), (doc) => {
-            const eventMap = doc.data()!.events;
-            setEvents(Object.values(eventMap)
-                .sort((a, b) => {
-                    if (a.timestamp === b.timestamp) return a.type.localeCompare(b.type);
-                    return -new Date(a.timestamp) + +new Date(b.timestamp);
-                }));
+        return onSnapshot(doc(semester.eventsCollection, name), (doc) => {
+            const eventMap = doc.data()?.events ?? {};
+            const events = Object.values(eventMap).sort((a, b) =>
+                Date.parse(b.timestamp) - Date.parse(a.timestamp) || a.type.localeCompare(b.type));
+            setResult({key, events});
+        }, error => {
+            console.error("Course events listener failed", error);
+            setResult({key, events: []});
         });
-    }, [name, semesters, semester]);
+    }, [name, semester, key]);
 
-    return events;
+    return {events: result.key === key ? result.events : [], loading: result.key !== key};
 }

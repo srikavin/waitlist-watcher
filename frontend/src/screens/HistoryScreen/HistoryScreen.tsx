@@ -199,8 +199,8 @@ function transformEventsToChart(events: Array<any>) {
     return Array.from(points.values());
 }
 
-export function HistoryChart(props: { name: string, dockSummary?: boolean, onTimeHover?: (time: number | null) => void }) {
-    const events = useCourseEvents(props.name);
+function HistoryChart(props: { events: CourseEvent[], dockSummary?: boolean, onTimeHover?: (time: number | null) => void }) {
+    const {events} = props;
     const syncId = useId();
     const [selectedTime, setSelectedTime] = useState<number | null>(null);
     const [isInspecting, setIsInspecting] = useState(false);
@@ -363,6 +363,17 @@ export function HistoryChart(props: { name: string, dockSummary?: boolean, onTim
     );
 }
 
+export function HistoryPlaceholder() {
+    return (
+        <div className="animate-pulse" role="status" aria-label="Loading course history">
+            <div className="h-6 w-1/3 rounded bg-slate-200 mb-3"/>
+            <div className="h-4 w-1/4 rounded bg-slate-100 mb-10"/>
+            <div className="h-64 rounded-lg bg-slate-50 mb-6"/>
+            <div className="h-40 rounded-lg bg-slate-50"/>
+        </div>
+    );
+}
+
 export function HistoryScreen(props: HistoryScreenProps) {
     const {name, minimal = false} = props;
     const {courseListing, semester} = useSemesterContext();
@@ -372,18 +383,24 @@ export function HistoryScreen(props: HistoryScreenProps) {
     const courseName = name.split('-')[0];
     const sectionName = isSection ? name.split('-')[1] : '';
 
-    const [numberOfWatchers, setNumberOfWatchers] = useState(0);
+    const [watcherResult, setWatcherResult] = useState<{key: string; count: number | null}>();
+    const watcherKey = `${semester.id}:${name}`;
+    const numberOfWatchers = watcherResult?.key === watcherKey ? watcherResult.count : undefined;
 
     useEffect(() => {
+        let cancelled = false;
+        setWatcherResult(undefined);
         countWatchersFunction({course: courseName, section: sectionName, semester: semester.id}).then((r: any) => {
-            if (r.data.success)
-                setNumberOfWatchers(r.data.count);
+            if (!cancelled) setWatcherResult({key: watcherKey, count: r.data.success ? r.data.count : null});
+        }).catch(() => {
+            if (!cancelled) setWatcherResult({key: watcherKey, count: null});
         });
-    }, [name, semester.id, subscriptionsBySemester])
+        return () => { cancelled = true; };
+    }, [name, semester.id, subscriptionsBySemester, courseName, sectionName, watcherKey])
 
     useTitle(`${name} Course History`);
 
-    const events = useCourseEvents(name);
+    const {events, loading: eventsLoading} = useCourseEvents(name);
     const courseNameEvent = !isSection ? events.find(event => event.type === 'course_name_changed') : undefined;
     const recordedCourseName = typeof courseNameEvent?.new === 'string' ? courseNameEvent.new : undefined;
     const headingSubtitle = isSection ? deriveRecordedState(events).instructor : recordedCourseName;
@@ -418,11 +435,12 @@ export function HistoryScreen(props: HistoryScreenProps) {
             to={`/history/${courseName}`}>{courseName}</Link> {sectionName}</> : name
     );
 
-    const WatchingInfo = (
-        <>
-            {numberOfWatchers} {numberOfWatchers === 1 ? "person is" : "people are"} watching
-            this {isSection ? "section" : "course"}.
-        </>
+    const WatchingInfo = numberOfWatchers === undefined ? (
+        <span role="status" aria-label="Loading watcher count" className="inline-block h-4 w-44 rounded bg-slate-200 animate-pulse align-middle"/>
+    ) : numberOfWatchers === null ? (
+        <>Watcher count unavailable.</>
+    ) : (
+        <>{numberOfWatchers} {numberOfWatchers === 1 ? "person is" : "people are"} watching this {isSection ? "section" : "course"}.</>
     );
 
     return (
@@ -461,8 +479,8 @@ export function HistoryScreen(props: HistoryScreenProps) {
                     paddingY={16}
                     paddingX={20}
                     elevation={1}
-                    className="rounded-2xl bg-white/90 shadow-sm">
-                    {events.length === 0 ? (
+                    className={`rounded-2xl bg-white/90 shadow-sm ${props.landing ? "min-h-[704px]" : ""}`}>
+                    {eventsLoading ? <HistoryPlaceholder/> : events.length === 0 ? (
                         <EmptyState title="No Events Found" icon={<SearchTemplateIcon/>}
                                     iconBgColor="#EDEFF5"
                                     description="Try looking at another course or coming back later."
@@ -482,7 +500,7 @@ export function HistoryScreen(props: HistoryScreenProps) {
                                         </div>
                                     )}
                                     <Pane marginTop={12}>
-                                        <HistoryChart name={name} dockSummary={props.landing} onTimeHover={setActiveTime}/>
+                                        <HistoryChart events={events} dockSummary={props.landing} onTimeHover={setActiveTime}/>
                                     </Pane>
                                 </Pane>
                             )}

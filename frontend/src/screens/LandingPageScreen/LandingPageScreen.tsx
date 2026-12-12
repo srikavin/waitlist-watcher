@@ -2,18 +2,17 @@ import {useMemo} from "react";
 import {
     ChatIcon,
     CodeIcon,
-    EnvelopeIcon,
     Icon,
     Link,
-    MobilePhoneIcon,
     NotificationsIcon,
     TickCircleIcon
 } from "evergreen-ui";
 import {useTitle} from "../../util/useTitle";
-import {HistoryScreen} from "../HistoryScreen/HistoryScreen";
+import {HistoryPlaceholder, HistoryScreen} from "../HistoryScreen/HistoryScreen";
 import {NavLink} from "react-router-dom";
 import {useSemesterContext} from "@/frontend/src/context/SemesterContext";
 import {useBucketStats} from "@/frontend/src/util/useBucketStats";
+import {useMostWatchedCourses} from "@/frontend/src/util/useMostWatchedCourses";
 import {LiveStreamEvent, useLiveEventStream} from "@/frontend/src/util/useLiveEventStream";
 import styles from "./LandingPageScreen.module.css";
 
@@ -146,18 +145,37 @@ function NotificationInfo(props: { icon: any, title: string, description: string
 }
 
 export function LandingPageScreen() {
-    const {courseListing, semester, semesters} = useSemesterContext();
-    const {overview, fastestFillingSections} = useBucketStats(semester.id);
+    const {courseListing, courseListingLoading, semester} = useSemesterContext();
+    const {overview} = useBucketStats(semester.id);
+    const {courses: mostWatchedCourses, loading: watchesLoading} = useMostWatchedCourses(semester.id, "course");
     const {events: liveEvents} = useLiveEventStream(semester.id, 40);
 
     const randomCourseName = useMemo(() => {
         if (courseListing.length === 0) {
             return "EMPTY";
         }
-        let filteredCourseListings = courseListing.filter(x => x.includes('-'));
-
-        return filteredCourseListings[Math.floor(Math.random() * filteredCourseListings.length)];
-    }, [courseListing])
+        const sections = courseListing.filter(x => x.includes('-'));
+        if (sections.length === 0) return "EMPTY";
+        const sectionsByCourse = new Map<string, string[]>();
+        for (const section of sections) {
+            const course = section.split('-')[0].toUpperCase();
+            const courseSections = sectionsByCourse.get(course) ?? [];
+            courseSections.push(section);
+            sectionsByCourse.set(course, courseSections);
+        }
+        const watched = mostWatchedCourses.filter(row => row.watchers > 0 && sectionsByCourse.has(row.course.toUpperCase()));
+        if (watched.length > 0 && Math.random() < 0.8) {
+            let selection = Math.random() * watched.reduce((sum, row) => sum + Math.sqrt(row.watchers), 0);
+            for (const row of watched) {
+                selection -= Math.sqrt(row.watchers);
+                if (selection < 0) {
+                    const courseSections = sectionsByCourse.get(row.course.toUpperCase())!;
+                    return courseSections[Math.floor(Math.random() * courseSections.length)];
+                }
+            }
+        }
+        return sections[Math.floor(Math.random() * sections.length)];
+    }, [courseListing, mostWatchedCourses])
 
     useTitle("Waitlist Watcher");
     const formatInt = (value: number) => new Intl.NumberFormat().format(value);
@@ -188,23 +206,6 @@ export function LandingPageScreen() {
         }).filter(Boolean)).size,
         [trackedSectionIds],
     );
-    const latestSemesterId = useMemo(
-        () => Object.keys(semesters).sort((a, b) => Number(a) - Number(b)).at(-1) ?? semester.id,
-        [semesters, semester.id],
-    );
-    const mostActiveSectionsPeriod = Number(semester.id) < Number(latestSemesterId) ? "semester" : "24h";
-    const mostActiveSections = useMemo(() => {
-        return [...fastestFillingSections]
-            .filter((row) => row.period === mostActiveSectionsPeriod)
-            .sort((a, b) => {
-                const eventsDiff = Number(b.events ?? 0) - Number(a.events ?? 0);
-                if (eventsDiff !== 0) return eventsDiff;
-                return Number(b.seats_filled ?? 0) - Number(a.seats_filled ?? 0);
-            })
-            .filter((row) => row.department && row.course && row.section)
-            .slice(0, 10);
-    }, [fastestFillingSections, mostActiveSectionsPeriod]);
-
     return (
         <>
             <section className="relative z-10 bg-white">
@@ -242,8 +243,14 @@ export function LandingPageScreen() {
                             </div>
                         </div>
                         <div className="relative flex justify-center flex-col w-10/12 mx-auto">
-                            <div className="relative shadow-2xl shadow-slate-200/70">
-                                <HistoryScreen name={randomCourseName} minimal landing={true}/>
+                            <div className="relative h-[720px] overflow-y-auto rounded-2xl shadow-2xl shadow-slate-200/70">
+                                {watchesLoading || courseListingLoading ? (
+                                    <div className="mt-4 h-[calc(100%-1rem)] rounded-2xl border border-slate-200 bg-white p-5">
+                                        <HistoryPlaceholder/>
+                                    </div>
+                                ) : randomCourseName === "EMPTY" ? (
+                                    <div className="mt-4 flex h-[calc(100%-1rem)] items-center justify-center rounded-2xl border border-slate-200 bg-white p-5 text-center text-sm text-slate-500">No course history is available right now.</div>
+                                ) : <HistoryScreen name={randomCourseName} minimal landing={true}/>}
                             </div>
                         </div>
                     </div>
@@ -298,10 +305,88 @@ export function LandingPageScreen() {
                     </div>
                 ) : null}
 
+            <section className="relative pt-12">
+                <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pb-10">
+                    <div className="grid md:grid-cols-2 gap-8 lg:gap-12 items-start">
+                      <div>
+                        <h2 className="h2 mb-3 text-slate-900">Stats</h2>
+                        <p className="text-xl text-slate-600 mb-4">
+                            Explore live-derived analytics across courses and sections.
+                        </p>
+                        <div className="grid grid-cols-2 gap-4 mb-5">
+                            <div>
+                                <p className="text-xs uppercase tracking-wide text-slate-500">Course Events</p>
+                                <p className="text-2xl font-semibold text-slate-900">{formatInt(overview?.eventsSemester ?? 0)}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Sections</p>
+                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedSectionIds.length)}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Courses</p>
+                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedCoursesCount)}</p>
+                            </div>
+                            <div>
+                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Departments</p>
+                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedDepartmentsCount)}</p>
+                            </div>
+                        </div>
+                        <NavLink to={"/stats"}>
+                            <button
+                                className="btn text-white bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-200/60"
+                            >
+                                View Stats
+                            </button>
+                        </NavLink>
+                      </div>
+                      <div className="min-h-[340px] rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+                        {watchesLoading ? (
+                            <div className="animate-pulse" role="status" aria-label="Loading most watched courses">
+                                <div className="h-32 rounded-lg bg-slate-100 mb-5"></div>
+                                <div className="h-4 w-1/2 rounded bg-slate-200 mb-5"></div>
+                                <div className="h-4 rounded bg-slate-100 mb-5"></div><div className="h-4 rounded bg-slate-100 mb-5"></div><div className="h-4 rounded bg-slate-100"></div>
+                            </div>
+                        ) : mostWatchedCourses.length > 0 ? (
+                          <>
+                            <NavLink to={`/history/${encodeURIComponent(mostWatchedCourses[0].course)}?semester=${encodeURIComponent(semester.id)}`} className="block rounded-lg bg-blue-50 p-5 no-underline hover:bg-blue-100 transition-colors">
+                                <p className="text-xs font-semibold uppercase tracking-wide text-blue-600">Most Watched Course</p>
+                                <p className="mt-2 text-2xl font-bold tracking-tight text-slate-900">{mostWatchedCourses[0].course}</p>
+                                <p className="mt-1 text-sm text-slate-500">{formatInt(mostWatchedCourses[0].watchers)} {mostWatchedCourses[0].watchers === 1 ? "person" : "people"} watching</p>
+                            </NavLink>
+                            {mostWatchedCourses.length > 1 ? (
+                                <div className="mt-4">
+                                    <h3 className="text-base font-semibold text-slate-900">More Watched Courses</h3>
+                                    <ol className="mt-2">
+                                        {mostWatchedCourses.slice(1, 4).map(row => (
+                                            <li key={row.course} className="border-b border-slate-100 last:border-0">
+                                                <NavLink to={`/history/${encodeURIComponent(row.course)}?semester=${encodeURIComponent(semester.id)}`} className="flex items-center justify-between gap-3 py-2.5 text-sm font-semibold text-slate-800 hover:text-blue-700 no-underline">
+                                                    <span>{row.course}</span>
+                                                    <span className="text-xs font-normal text-slate-500">{formatInt(row.watchers)} watching</span>
+                                                </NavLink>
+                                            </li>
+                                        ))}
+                                    </ol>
+                                </div>
+                            ) : null}
+                          </>
+                        ) : (
+                            <div className="flex min-h-[298px] flex-col items-center justify-center text-center">
+                                <h3 className="text-base font-semibold text-slate-900">Most Watched Courses</h3>
+                                <p className="mt-2 text-sm text-slate-500">No watched course data available right now.</p>
+                            </div>
+                        )}
+                      </div>
+                    </div>
+                </div>
+            </section>
+
+                <div className="relative max-w-6xl mx-auto px-4 sm:px-6" aria-hidden="true">
+                    <div className="border-t border-slate-200"></div>
+                </div>
                 <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pb-12">
                     <div className="pt-12">
-                        <div className="flex md:flex-row flex-col gap-6 md:gap-0">
-                            <div className="w-full md:w-1/2 mr-8 place-self-center">
+                        <div className="flex md:flex-row-reverse flex-col gap-6 md:gap-0">
+                            <div className="w-full md:w-1/2 md:ml-8 place-self-center">
 
                                 <div className="max-w-3xl mx-auto pb-3">
                                     <h1 className="h2 mb-4 text-slate-900">Get notified how you want.</h1>
@@ -338,68 +423,9 @@ export function LandingPageScreen() {
                                         icon={<CodeIcon/>}
                                         title="Web Hooks"
                                         description="Integrate with third-party apps using web hooks."/>
-                                    <NotificationInfo
-                                        icon={<MobilePhoneIcon/>}
-                                        title="Text Message*"
-                                        description="Get notified through real-time text message updates."/>
-                                    <NotificationInfo
-                                        icon={<EnvelopeIcon/>}
-                                        title="Email*"
-                                        description="Get notified through emails."/>
                                 </div>
                             </div>
                         </div>
-                    </div>
-                </div>
-            </section>
-            <section className="relative pt-8">
-                <div className="relative max-w-6xl mx-auto px-4 sm:px-6 pb-10">
-                    <div className="max-w-4xl">
-                        <h2 className="h2 mb-3 text-slate-900">Stats</h2>
-                        <p className="text-xl text-slate-600 mb-4">
-                            Explore live-derived analytics across courses and sections.
-                        </p>
-                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-5">
-                            <div>
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Course Events</p>
-                                <p className="text-2xl font-semibold text-slate-900">{formatInt(overview?.eventsSemester ?? 0)}</p>
-                            </div>
-                            <div>
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Sections</p>
-                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedSectionIds.length)}</p>
-                            </div>
-                            <div>
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Courses</p>
-                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedCoursesCount)}</p>
-                            </div>
-                            <div>
-                                <p className="text-xs uppercase tracking-wide text-slate-500">Tracked Departments</p>
-                                <p className="text-2xl font-semibold text-slate-900">{formatInt(trackedDepartmentsCount)}</p>
-                            </div>
-                        </div>
-                        {mostActiveSections.length > 0 ? (
-                            <div className="mb-5">
-                                <p className="text-sm text-slate-500 mb-2">{`Most Active Sections (${mostActiveSectionsPeriod})`}</p>
-                                <div className="flex flex-wrap gap-2">
-                                    {mostActiveSections.map((row) => (
-                                        <NavLink
-                                            key={`active-${row.department}-${row.course}-${row.section}-${row.period}`}
-                                            to={`/history/${encodeURIComponent(toSectionCode(row.department, row.course, row.section))}`}
-                                            className="border border-blue-200 bg-blue-50 text-blue-900 px-2.5 py-0.5 rounded-full text-xs font-medium hover:bg-blue-100 no-underline"
-                                        >
-                                            {toSectionCode(row.department, row.course, row.section)}
-                                        </NavLink>
-                                    ))}
-                                </div>
-                            </div>
-                        ) : null}
-                        <NavLink to={"/stats"}>
-                            <button
-                                className="btn text-white bg-blue-600 hover:bg-blue-700 shadow-xl shadow-blue-200/60"
-                            >
-                                View Stats
-                            </button>
-                        </NavLink>
                     </div>
                 </div>
             </section>
@@ -424,7 +450,7 @@ export function LandingPageScreen() {
                                 Core features will always be free.
                             </p>
                             <ul className="w-full mt-6 mb-6 text-sm text-slate-600">
-                                {["No Watch Limit", "Real-time Notifications", "Push Notifications", "Discord Notifications", "Web Hook Notifications", "Email Notifications"].map(x => (
+                                {["No Watch Limit", "Real-time Notifications", "Push Notifications", "Discord Notifications", "Web Hook Notifications"].map(x => (
                                     <li className="mb-3 flex gap-2 items-center" key={x}>
                                         <Icon color="#10b981" size={24} icon={<TickCircleIcon/>}></Icon>
                                         {x}

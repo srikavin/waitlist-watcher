@@ -2,9 +2,12 @@ import {Alert, Spinner} from "evergreen-ui";
 import {useSemesterContext} from "@/frontend/src/context/SemesterContext";
 import {TimePeriod, useBucketStats} from "@/frontend/src/util/useBucketStats";
 import {useTitle} from "@/frontend/src/util/useTitle";
+import {useMostWatchedCourses} from "@/frontend/src/util/useMostWatchedCourses";
 import {NavLink} from "react-router-dom";
 import {useEffect, useMemo, useState} from "react";
 import {ResponsiveContainer, Tooltip, Treemap} from "recharts";
+import {doc, getDoc} from "firebase/firestore";
+import {CourseDataSection} from "@/common/events";
 
 function formatInt(value: number): string {
     return new Intl.NumberFormat().format(value);
@@ -168,6 +171,31 @@ function periodMetric(period: TimePeriod, values: { h24?: number; d7?: number; s
 export function StatsScreen() {
     const {semester, semesters} = useSemesterContext();
     const {loading, error, overview, topCourses, mostWaitlistedCourses, mostWaitlistedSections, fastestFillingSections, quickestFilledSections} = useBucketStats(semester.id);
+    const {courses: mostWatchedCourses, loading: mostWatchedCoursesLoading} = useMostWatchedCourses(semester.id);
+    const [watchedDetails, setWatchedDetails] = useState<Record<string, CourseDataSection>>({});
+    useEffect(() => {
+        let cancelled = false;
+        setWatchedDetails({});
+        const prefixes = Array.from(new Set(mostWatchedCourses.slice(0, 15).map(row => row.course.match(/^[A-Za-z]+/)?.[0]?.toUpperCase()).filter((prefix): prefix is string => !!prefix)));
+        void Promise.all(prefixes.map(async prefix => {
+            try {
+                return (await getDoc(doc(semester.courseDataCollection, prefix))).data()?.latest ?? {};
+            } catch (error) {
+                console.error("Failed to load watched section details", prefix, error);
+                return {};
+            }
+        })).then(departments => {
+            if (cancelled) return;
+            const details: Record<string, CourseDataSection> = {};
+            for (const department of departments) {
+                for (const [course, value] of Object.entries(department)) {
+                    for (const [section, data] of Object.entries(value.sections ?? {})) details[`${course}-${section}`.toUpperCase()] = data;
+                }
+            }
+            setWatchedDetails(details);
+        });
+        return () => { cancelled = true; };
+    }, [semester.courseDataCollection, mostWatchedCourses]);
     const latestSemesterId = useMemo(
         () => Object.keys(semesters).sort((a, b) => Number(a) - Number(b)).at(-1) ?? semester.id,
         [semesters, semester.id],
@@ -343,6 +371,7 @@ export function StatsScreen() {
         .slice(0, 15);
     const topWaitlisted = mostWaitlistedCourses.slice(0, 15);
     const topWaitlistedSections = mostWaitlistedSections.slice(0, 15);
+    const sectionStats = new Map(mostWaitlistedSections.map(row => [sectionCode(row.department, row.course, row.section).toUpperCase(), row]));
     const eventsByPeriod = periodMetric(period, {
         h24: overview?.events24h,
         d7: overview?.events7d,
@@ -516,6 +545,36 @@ export function StatsScreen() {
                         </table>
                     </div>
                 </div>
+                </div>
+            </section>
+
+            <section className="rounded-xl border border-slate-200 bg-white p-4">
+                <h2 className="text-lg font-semibold text-slate-900 mb-3">Most Watched Sections</h2>
+                <div className="overflow-auto rounded-lg border border-slate-100">
+                    <table className="w-full text-sm">
+                        <thead><tr className="text-left text-[11px] uppercase tracking-wide text-slate-500 border-b border-slate-100 bg-slate-50">
+                            <th className="px-3 py-2">Section</th><th className="px-3 py-2">Instructor</th><th className="px-3 py-2 text-right">Watchers</th><th className="px-3 py-2 text-right">Seats (open/total)</th><th className="px-3 py-2 text-right">Waitlist</th><th className="px-3 py-2 text-right">Holdfile</th>
+                        </tr></thead>
+                        <tbody>
+                        {!mostWatchedCoursesLoading && mostWatchedCourses.slice(0, 15).map(row => {
+                            const detail = watchedDetails[row.course.toUpperCase()];
+                            const stats = sectionStats.get(row.course.toUpperCase());
+                            const waitlist = detail?.waitlist ?? stats?.waitlist;
+                            const holdfile = detail?.holdfile ?? stats?.holdfile;
+                            const openSeats = detail?.openSeats ?? stats?.open_seats;
+                            const totalSeats = detail?.totalSeats ?? stats?.total_seats;
+                            return <tr key={row.course} className="border-b border-slate-50 even:bg-slate-50/50 hover:bg-blue-50/40">
+                                <td className="px-3 py-2.5"><NavLink className="text-slate-800 hover:text-blue-700 no-underline hover:underline" to={`/history/${encodeURIComponent(row.course)}?semester=${encodeURIComponent(semester.id)}`}>{row.course}</NavLink></td>
+                                <td className="px-3 py-2.5 text-slate-600">{detail?.instructor || "—"}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{formatInt(row.watchers)}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{openSeats == null || totalSeats == null ? "—" : `${formatInt(parseNumber(openSeats))}/${formatInt(parseNumber(totalSeats))}`}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{waitlist == null ? "—" : formatInt(parseNumber(waitlist))}</td>
+                                <td className="px-3 py-2.5 text-right tabular-nums text-slate-600">{holdfile == null ? "—" : formatInt(parseNumber(holdfile))}</td>
+                            </tr>;
+                        })}
+                        {mostWatchedCoursesLoading ? <tr><td colSpan={6} className="px-3 py-3 text-slate-500">Loading watches…</td></tr> : mostWatchedCourses.length === 0 ? <tr><td colSpan={6} className="px-3 py-3 text-slate-500">No watches yet.</td></tr> : null}
+                        </tbody>
+                    </table>
                 </div>
             </section>
 
