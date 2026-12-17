@@ -401,7 +401,6 @@
   <url><loc>https://waitlist-watcher.web.app/department/EPIB?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/FMSC?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/FREN?semester=202612</loc></url>
-  <url><loc>https://waitlist-watcher.web.app/department/GBHL?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/GEOG?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/GEOL?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/GRAD?semester=202612</loc></url>
@@ -707,6 +706,7 @@
   <url><loc>https://waitlist-watcher.web.app/department/EDSP?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/EDUC?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENAE?semester=202705</loc></url>
+  <url><loc>https://waitlist-watcher.web.app/department/ENAI?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENCE?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENCO?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENEE?semester=202705</loc></url>
