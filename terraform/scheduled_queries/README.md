@@ -13,9 +13,15 @@ Current queries:
   - top courses
   - fastest filling sections
   - quickest filled sections
-- `export_stats_snapshots_bundle.sql`: single latest-section scan of `snapshots` that materializes + exports:
+- `export_stats_snapshots_bundle.sql`: one scan of the semester's snapshots, keeping the latest observation per section per UTC hour for:
   - most waitlisted courses
   - most waitlisted sections
+  - registration replay at `stats/replay/<semester>/replay-000000000000.json.gz`
+
+The replay is one gzip-compressed JSON row with a `replay` array. Each section's
+`updates` string contains semicolon-separated records of
+`unix_hour,open_seats,total_seats,waitlist,holdfile`. Only the initial state and
+subsequent changes are included. Both rankings use the last observation per section.
 
 Output caps:
 - Overview: max 24 semesters.
@@ -26,5 +32,5 @@ Output caps:
 - Most waitlisted sections: top 20,000 sections per semester.
 
 Schedules:
-- `export_stats_events_bundle`: every 30 minutes on weekdays from 6:00 AM to 11:30 PM
-- `export_stats_snapshots_bundle`: every 30 minutes on weekdays from 6:00 AM to 11:30 PM
+- Both bundles run every 30 minutes during the configured weekday window for the current semester.
+- Other semesters refresh weekly on Sunday at 08:00 UTC.
