@@ -117,7 +117,7 @@ function parseNumber(value: number | string | undefined): number {
     return 0;
 }
 
-async function fetchExportJson<T>(objectPath: string): Promise<T[]> {
+export async function fetchExportJson<T>(objectPath: string, signal?: AbortSignal): Promise<T[]> {
     const objectUrl = `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucketName)}/o/${encodeURIComponent(objectPath)}?alt=media`;
     const cachedEtag = etagCache.get(objectPath);
     const headers: Record<string, string> = {};
@@ -126,6 +126,7 @@ async function fetchExportJson<T>(objectPath: string): Promise<T[]> {
     }
 
     const objectRes = await fetch(objectUrl, {
+        signal,
         cache: "no-cache",
         headers,
     });
@@ -137,7 +138,9 @@ async function fetchExportJson<T>(objectPath: string): Promise<T[]> {
         throw new Error(`Bucket object failed for ${objectPath}: ${objectRes.status}`);
     }
 
-    const raw = await objectRes.text();
+    const raw = objectPath.endsWith(".gz") && objectRes.body
+        ? await new Response(objectRes.body.pipeThrough(new DecompressionStream("gzip"))).text()
+        : await objectRes.text();
     const trimmed = raw.trim();
     if (!trimmed) {
         return [];
@@ -176,8 +179,8 @@ export function useBucketStats(semesterId: string): StatsData {
     useEffect(() => {
         let cancelled = false;
 
+        setLoading(true);
         async function load() {
-            setLoading(true);
             setError(undefined);
             try {
                 const [overviewRows, topCourseRows, waitlistedRows, waitlistedSectionRows, fastestFillingSectionRows, quickestFilledSectionRows] = await Promise.all([
