@@ -1,3 +1,5 @@
+import {transformEventsToChart} from "./seatHistory";
+import {SectionAvailability} from "./SectionAvailability";
 import {deriveRecordedState, LastRecordedState} from "./LastRecordedState";
 import {useContext, useEffect, useId, useRef, useState} from "react";
 import {Card, EmptyState, Heading, Pane, SearchTemplateIcon, Text} from "evergreen-ui";
@@ -158,47 +160,6 @@ interface HistoryScreenProps {
     landing?: boolean
 }
 
-const numericalChangeEventTypes = [
-    'total_seats_changed',
-    'open_seats_changed',
-    'waitlist_changed',
-    'holdfile_changed'
-]
-
-function transformEventsToChart(events: Array<any>) {
-    const changes = events
-        .filter(event => numericalChangeEventTypes.includes(event.type))
-        .filter(event => Number.isFinite(new Date(event.timestamp).getTime()))
-        .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-    const state: Record<string, number> = {};
-    const points = new Map<number, Record<string, number>>();
-
-    for (const type of numericalChangeEventTypes) {
-        const first = changes.find(event => event.type === type);
-        if (first?.old !== undefined && Number.isFinite(Number(first.old))) {
-            state[type] = Math.max(0, Number(first.old));
-        }
-    }
-
-    for (const event of changes) {
-        if (event.new === undefined || !Number.isFinite(Number(event.new))) continue;
-        state[event.type] = Math.max(0, Number(event.new));
-        const open = state.open_seats_changed ?? 0;
-        const total = state.total_seats_changed ?? 0;
-        const time = new Date(event.timestamp).getTime();
-        points.set(time, {
-            time,
-            total,
-            filled: Math.max(0, total - open),
-            open,
-            waitlist: state.waitlist_changed ?? 0,
-            holdfile: state.holdfile_changed ?? 0,
-        });
-    }
-
-    return Array.from(points.values());
-}
-
 function HistoryChart(props: { events: CourseEvent[], dockSummary?: boolean, onTimeHover?: (time: number | null) => void }) {
     const {events} = props;
     const syncId = useId();
@@ -213,7 +174,7 @@ function HistoryChart(props: { events: CourseEvent[], dockSummary?: boolean, onT
         observer.observe(chart);
         return () => observer.disconnect();
     }, [events.length > 0]);
-    const timeseriesData = transformEventsToChart([...events]);
+    const timeseriesData = transformEventsToChart(events);
 
     if (timeseriesData.length === 0) return null;
 
@@ -376,31 +337,32 @@ export function HistoryPlaceholder() {
 
 export function HistoryScreen(props: HistoryScreenProps) {
     const {name, minimal = false} = props;
-    const {courseListing, semester} = useSemesterContext();
+    useTitle(`${name} Course History`);
+    const {events, loading: eventsLoading} = useCourseEvents(name);
+    const {semester} = useSemesterContext();
     const {subscriptionsBySemester} = useContext(UserSubscriptionsContext);
 
     const isSection = name.includes('-');
     const courseName = name.split('-')[0];
     const sectionName = isSection ? name.split('-')[1] : '';
 
-    const [watcherResult, setWatcherResult] = useState<{key: string; count: number | null}>();
+    const [watcherResult, setWatcherResult] = useState<{key: string; count: number | null; sectionCounts?: Record<string, number>}>();
     const watcherKey = `${semester.id}:${name}`;
     const numberOfWatchers = watcherResult?.key === watcherKey ? watcherResult.count : undefined;
 
     useEffect(() => {
         let cancelled = false;
         setWatcherResult(undefined);
-        countWatchersFunction({course: courseName, section: sectionName, semester: semester.id}).then((r: any) => {
-            if (!cancelled) setWatcherResult({key: watcherKey, count: r.data.success ? r.data.count : null});
+        countWatchersFunction({course: courseName, section: sectionName, semester: semester.id}).then(({data}) => {
+            if (!cancelled) setWatcherResult(data.success
+                ? {key: watcherKey, count: data.count, sectionCounts: data.sectionCounts}
+                : {key: watcherKey, count: null});
         }).catch(() => {
             if (!cancelled) setWatcherResult({key: watcherKey, count: null});
         });
         return () => { cancelled = true; };
     }, [name, semester.id, subscriptionsBySemester, courseName, sectionName, watcherKey])
 
-    useTitle(`${name} Course History`);
-
-    const {events, loading: eventsLoading} = useCourseEvents(name);
     const courseNameEvent = !isSection ? events.find(event => event.type === 'course_name_changed') : undefined;
     const recordedCourseName = typeof courseNameEvent?.new === 'string' ? courseNameEvent.new : undefined;
     const headingSubtitle = isSection ? deriveRecordedState(events).instructor : recordedCourseName;
@@ -473,13 +435,13 @@ export function HistoryScreen(props: HistoryScreenProps) {
                     </Pane>
                 </Pane>
             )}
-            <Pane display="flex" gap={10} flexDirection="column" className="mt-4">
+            <Pane display="flex" gap={20} flexDirection="column" className="mt-4">
                 <Card
                     border="1px solid #e2e8f0"
-                    paddingY={16}
-                    paddingX={20}
-                    elevation={1}
-                    className={`rounded-2xl bg-white/90 shadow-sm ${props.landing ? "min-h-[704px]" : ""}`}>
+                    borderRadius={isSection ? 4 : 12}
+                    elevation={isSection ? 1 : undefined}
+                    className={`bg-white shadow-sm ${isSection ? "px-5 py-4" : "p-3 sm:p-5"} ${props.landing ? "min-h-[704px]" : ""}`}>
+                    {!isSection && <h2 className="mb-3 text-xl font-semibold tracking-tight">Course changes</h2>}
                     {eventsLoading ? <HistoryPlaceholder/> : events.length === 0 ? (
                         <EmptyState title="No Events Found" icon={<SearchTemplateIcon/>}
                                     iconBgColor="#EDEFF5"
@@ -505,33 +467,17 @@ export function HistoryScreen(props: HistoryScreenProps) {
                                 </Pane>
                             )}
                             {!minimal && (
-                                <>
-                                    {/*<Heading size={800} marginBottom={8} className="text-slate-900">Historical Events</Heading>*/}
-                                    <div ref={timelineRef} aria-label="Historical events"
-                                         className={`flex flex-col gap-2 ml-2 text-sm text-slate-700 ${isSection ? "max-h-[420px] overflow-y-auto overscroll-contain px-2 py-2" : ""}`}>
-                                        <FormattedCourseEvents events={events} activeTime={activeTime}/>
-                                    </div>
-                                </>
+                                <div ref={timelineRef} aria-label="Historical events"
+                                     className={`flex flex-col gap-2 px-2 text-sm text-slate-700 ${isSection ? "ml-2 max-h-[420px] overflow-y-auto overscroll-contain py-2" : ""}`}>
+                                    <FormattedCourseEvents events={events} activeTime={activeTime}/>
+                                </div>
                             )}
                         </>)}
                 </Card>
+                {!isSection && !minimal && <SectionAvailability key={watcherKey} course={name} events={events}
+                    counts={watcherResult?.key === watcherKey ? watcherResult.sectionCounts : undefined}
+                    total={numberOfWatchers}/>}
             </Pane>
-            <Card>
-            {!isSection && (
-                <>
-                    <div className="mt-8 space-y-8">
-                        {(() => {
-                            const filtered = courseListing.filter(e => e.startsWith(name + '-'));
-                            if (filtered.length < 30) {
-                                return filtered.map(e => <div key={e}><HistoryScreen name={e} minimal/>
-                                </div>)
-                            }
-                            return null;
-                        })()}
-                    </div>
-                </>
-            )}
-            </Card>
         </>
     );
 }

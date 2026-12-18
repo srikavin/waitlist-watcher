@@ -56,9 +56,10 @@ function HistoryRenderer() {
 
 function PageRenderer() {
     const {pathname} = useLocation();
+    const isCourseHistory = /^\/history\/[^/-]+\/?$/.test(pathname);
     const isAccountPage = pathname === "/login" || pathname === "/onboarding";
     return (
-        <main className={`page-shell${isAccountPage ? " page-shell--account" : ""}`}>
+        <main className={`page-shell${isAccountPage ? " page-shell--account" : ""}${isCourseHistory ? " page-shell--course" : ""}`}>
             <Routes>
                 <Route path="/department/:prefix" element={<PrefixRenderer/>}/>
                 <Route path="/departments" element={<DepartmentsScreen/>}/>

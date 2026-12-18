@@ -79,3 +79,9 @@ a:hover {
         padding: 20px 16px;
     }
 }
+
+.page-shell--course {
+    padding: 0;
+    border: none;
+    background: transparent;
+}

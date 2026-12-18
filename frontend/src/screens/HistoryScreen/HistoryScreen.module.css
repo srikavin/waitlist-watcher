@@ -16,3 +16,99 @@
     background: #dcfce7;
     color: #166534;
 }
+
+.plot {
+    --left: 190px;
+    position: relative;
+    color: #475569;
+}
+
+.axis {
+    margin: 0 0 0 var(--left);
+    padding-bottom: 8px;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.marker {
+    position: absolute;
+    font-weight: 500;
+}
+
+.overlay {
+    position: absolute;
+    inset: 0 0 0 var(--left);
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.head {
+    margin-top: -24px;
+    height: 24px;
+    font-size: 12px;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: var(--left) minmax(0, 1fr);
+    align-items: center;
+    border-top: 1px solid #eef2f7;
+    min-height: 52px;
+}
+
+.row a:hover {
+    text-decoration: none;
+}
+
+.bar {
+    width: 100%;
+    height: 34px;
+    border-radius: 5px;
+    cursor: crosshair;
+    touch-action: pan-y;
+    shape-rendering: crispEdges;
+    background: repeating-linear-gradient(-45deg,#f7f9fc 0 4px,#e8edf4 4px 5px);
+}
+
+.guide, .cursor {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    border-left: 1px dashed #33415566;
+    z-index: 1;
+    pointer-events: none;
+}
+
+.cursor {
+    border-left: 1px solid #0f172a;
+}
+
+.tip {
+    position: absolute;
+    bottom: calc(100% + 6px);
+    z-index: 2;
+    pointer-events: none;
+    transform: translateX(-50%);
+    width: 186px;
+    background: #0f1d34;
+    color: white;
+    padding: 12px 14px;
+    border-radius: 9px;
+    font-size: 12px;
+    box-shadow: 0 6px 20px #0f172a24;
+}
+
+.tip div {
+    display: flex;
+    justify-content: space-between;
+}
+
+@media (max-width: 639px) {
+    .plot { --left: 80px; }
+    .row { min-height: 46px; }
+    .bar { height: 30px; }
+    .head, .marker { font-size: 10px; }
+}
