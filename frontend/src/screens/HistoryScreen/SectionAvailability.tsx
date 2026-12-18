@@ -1,5 +1,5 @@
 import {PointerEvent, useEffect, useMemo, useRef, useState} from "react";
-import {documentId, onSnapshot, query, where} from "firebase/firestore";
+import {Section, useSectionHistories} from "./useSectionHistories";
 import {Link} from "react-router-dom";
 import {countWatchersFunction} from "../../firebase";
 import dayjs from "dayjs";
@@ -16,30 +16,6 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 const eastern = "America/New_York";
 const format = (time: number, pattern = "MMM D") => dayjs(time).tz(eastern).format(pattern);
-
-type Section = {id: string; events: CourseEvent[]};
-type Sections = Section[] | null | undefined;
-
-function useSectionHistories(course: string): Sections {
-    const {semester} = useSemesterContext();
-    const [sections, setSections] = useState<Sections>();
-    useEffect(() => {
-        const histories = query(semester.eventsCollection,
-            where(documentId(), ">=", course + "-"), where(documentId(), "<", course + "."));
-        return onSnapshot(histories, snapshot => {
-            const sections = snapshot.docs.map(doc => ({
-                id: doc.id.slice(course.length + 1),
-                events: Object.values(doc.data().events ?? {}).sort((a, b) =>
-                    Date.parse(b.timestamp) - Date.parse(a.timestamp) || a.type.localeCompare(b.type))
-            }));
-            setSections(sections);
-        }, error => {
-            console.error("Section histories failed", error);
-            setSections(null);
-        });
-    }, [course, semester]);
-    return sections;
-}
 
 const scales = {
     Availability: {
@@ -137,8 +113,8 @@ function SectionWatchers({course, semester, section, counts, total}: Watchers & 
 }
 
 export function SectionAvailability({course, events, counts, total}: Watchers & {course: string; events: CourseEvent[]}) {
-    const sections = useSectionHistories(course);
     const {semester} = useSemesterContext();
+    const sections = useSectionHistories(course, semester);
     const data = useMemo(() => sections && timeline(sections, events, semester.id), [sections, events, semester.id]);
     if (!data || data.range[0] >= data.range[1]) {
         return <section className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">

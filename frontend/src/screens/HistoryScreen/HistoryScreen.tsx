@@ -1,4 +1,5 @@
 import {transformEventsToChart} from "./seatHistory";
+import {SectionComparison} from "./SectionComparison";
 import {SectionAvailability} from "./SectionAvailability";
 import {deriveRecordedState, LastRecordedState} from "./LastRecordedState";
 import {useContext, useEffect, useId, useRef, useState} from "react";
@@ -472,6 +473,9 @@ export function HistoryScreen(props: HistoryScreenProps) {
                         <h2 className="mb-3 text-xl font-semibold tracking-tight">Section changes</h2>
                         {timeline}
                     </section>
+                )}
+                {isSection && !minimal && events.length > 0 && (
+                    <SectionComparison key={watcherKey} course={courseName} section={sectionName} events={events}/>
                 )}
                 {!isSection && !minimal && <SectionAvailability key={watcherKey} course={name} events={events}
                     counts={watcherResult?.key === watcherKey ? watcherResult.sectionCounts : undefined}
