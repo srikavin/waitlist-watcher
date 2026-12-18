@@ -57,7 +57,7 @@ export function LastRecordedState({events}: {events: CourseEvent[]}) {
     if (events.length === 0) return null;
     const state = deriveRecordedState(events);
     return (
-        <section aria-label="Section details" className="mb-2 text-sm text-slate-600">
+        <section aria-label="Section details" className="text-sm text-slate-600">
             <dl className="flex flex-wrap gap-x-8 gap-y-3">
                 <div>
                     <dt className="sr-only">Meeting times</dt>

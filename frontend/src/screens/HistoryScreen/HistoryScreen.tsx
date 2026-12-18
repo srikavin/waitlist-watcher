@@ -405,6 +405,13 @@ export function HistoryScreen(props: HistoryScreenProps) {
         <>{numberOfWatchers} {numberOfWatchers === 1 ? "person is" : "people are"} watching this {isSection ? "section" : "course"}.</>
     );
 
+    const timeline = (
+        <div ref={timelineRef} aria-label="Historical events"
+             className={`flex flex-col gap-2 px-2 text-sm text-slate-700 ${isSection ? "max-h-[420px] overflow-y-auto overscroll-contain py-2" : ""}`}>
+            <FormattedCourseEvents events={events} activeTime={activeTime}/>
+        </div>
+    );
+
     return (
         <>
             {!props.landing && (
@@ -419,12 +426,10 @@ export function HistoryScreen(props: HistoryScreenProps) {
                     </Pane>
 
                     {headingSubtitle && (
-                        <p className="mt-0 mb-1 max-w-3xl text-lg leading-6 text-slate-600">{headingSubtitle}</p>
+                        <p className="max-w-3xl text-lg leading-6 text-slate-600">{headingSubtitle}</p>
                     )}
                     {isSection && <LastRecordedState events={events}/>}
-                    <Pane marginTop={0}>
-                        <Text className="text-slate-600">{WatchingInfo}</Text>
-                    </Pane>
+                    <p className="text-sm text-slate-600">{WatchingInfo}</p>
 
                     <Pane display={"flex"} gap={16}>
                         <Text size={500} className="text-slate-600">
@@ -438,42 +443,36 @@ export function HistoryScreen(props: HistoryScreenProps) {
             <Pane display="flex" gap={20} flexDirection="column" className="mt-4">
                 <Card
                     border="1px solid #e2e8f0"
-                    borderRadius={isSection ? 4 : 12}
-                    elevation={isSection ? 1 : undefined}
-                    className={`bg-white shadow-sm ${isSection ? "px-5 py-4" : "p-3 sm:p-5"} ${props.landing ? "min-h-[704px]" : ""}`}>
-                    {!isSection && <h2 className="mb-3 text-xl font-semibold tracking-tight">Course changes</h2>}
+                    borderRadius={props.landing ? 4 : 12}
+                    elevation={props.landing ? 1 : undefined}
+                    className={`bg-white shadow-sm ${props.landing ? "px-5 py-4 min-h-[704px]" : "p-3 sm:p-5"}`}>
+                    {!props.landing && (
+                        <h2 className="mb-3 text-xl font-semibold tracking-tight">
+                            {isSection ? "Registration changes" : "Course changes"}
+                        </h2>
+                    )}
                     {eventsLoading ? <HistoryPlaceholder/> : events.length === 0 ? (
                         <EmptyState title="No Events Found" icon={<SearchTemplateIcon/>}
                                     iconBgColor="#EDEFF5"
-                                    description="Try looking at another course or coming back later."
-                        >
-                        </EmptyState>
-                    ) : (
+                                    description="Try looking at another course or coming back later."/>
+                    ) : isSection ? (
                         <>
-                            {isSection && (
-                                <Pane marginBottom={12}>
-                                    {!props.landing &&
-                                        <Heading size={800} marginBottom={8}>Registration Changes</Heading>}
-                                    {props.landing && (
-                                        <div className="mb-8">
-                                            <Heading size={800}>{LinkToSection} Historical
-                                                Data</Heading>
-                                            <Text>{WatchingInfo}</Text>
-                                        </div>
-                                    )}
-                                    <Pane marginTop={12}>
-                                        <HistoryChart events={events} dockSummary={props.landing} onTimeHover={setActiveTime}/>
-                                    </Pane>
-                                </Pane>
-                            )}
-                            {!minimal && (
-                                <div ref={timelineRef} aria-label="Historical events"
-                                     className={`flex flex-col gap-2 px-2 text-sm text-slate-700 ${isSection ? "ml-2 max-h-[420px] overflow-y-auto overscroll-contain py-2" : ""}`}>
-                                    <FormattedCourseEvents events={events} activeTime={activeTime}/>
+                            {props.landing && (
+                                <div className="mb-8">
+                                    <Heading size={800}>{LinkToSection} Historical Data</Heading>
+                                    <Text>{WatchingInfo}</Text>
                                 </div>
                             )}
-                        </>)}
+                            <HistoryChart events={events} dockSummary={props.landing} onTimeHover={setActiveTime}/>
+                        </>
+                    ) : !minimal && timeline}
                 </Card>
+                {isSection && !minimal && !eventsLoading && events.length > 0 && (
+                    <section className="rounded-xl border border-slate-200 bg-white p-3 sm:p-5 shadow-sm">
+                        <h2 className="mb-3 text-xl font-semibold tracking-tight">Section changes</h2>
+                        {timeline}
+                    </section>
+                )}
                 {!isSection && !minimal && <SectionAvailability key={watcherKey} course={name} events={events}
                     counts={watcherResult?.key === watcherKey ? watcherResult.sectionCounts : undefined}
                     total={numberOfWatchers}/>}
