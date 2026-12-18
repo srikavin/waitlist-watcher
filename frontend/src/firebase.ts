@@ -27,7 +27,10 @@ export const functions = getFunctions(firebaseApp, "us-east4");
 getAnalytics(firebaseApp);
 
 export const testNotifyFunction = httpsCallable(functions, 'test_notification');
-export const countWatchersFunction = httpsCallable(functions, 'count_watchers');
+export const countWatchersFunction = httpsCallable<
+    {course: string; semester: string; section: string},
+    {success: true; count: number; sectionCounts?: Record<string, number>} | {success: false}
+>(functions, 'count_watchers');
 export const mostWatchedCoursesFunction = httpsCallable(functions, 'most_watched_courses');
 
 setPersistence(auth, browserLocalPersistence);

@@ -35,5 +35,9 @@ export async function countWatchers(data: {semester?: unknown; course?: unknown;
         rtdb.ref(`course_subscriptions/${semester}/${course}`).get(),
         sections.get(),
     ]);
-    return {success: true, count: courseWatchers(direct, bySection).size};
+    const sectionCounts: Record<string, number> = {};
+    bySection.forEach(snapshot => {
+        sectionCounts[snapshot.key!] = snapshot.numChildren();
+    });
+    return {success: true, count: courseWatchers(direct, bySection).size, sectionCounts};
 }
