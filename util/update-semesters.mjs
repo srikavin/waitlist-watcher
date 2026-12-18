@@ -38,7 +38,12 @@ export function updateSemesters(config, html) {
     if (latest < config.semesters.current) throw new Error('Term regression; keeping existing config');
     for (const id of ids) {
         if (!config.semesters.semesters.some(term => term.id === id)) {
-            config.semesters.semesters.push({id, name: `${TERM_NAMES[id.slice(-2)]} ${id.slice(0, 4)}`, suffix: id});
+            config.semesters.semesters.push({
+                id,
+                name: `${TERM_NAMES[id.slice(-2)]} ${id.slice(0, 4)}`,
+                suffix: id,
+                dates: {priority_registration: null, first_day_of_classes: null, add_drop_deadline: null, source: null},
+            });
         }
     }
     config.semesters.semesters.sort((a, b) => a.id.localeCompare(b.id));

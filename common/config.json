@@ -6,47 +6,101 @@
       {
         "id": "202208",
         "name": "Fall 2022",
-        "suffix": ""
+        "suffix": "",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": "2022-08-29",
+          "add_drop_deadline": "2022-09-12",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2023-03/reg-guide-2022-23.pdf"
+        }
       },
       {
         "id": "202301",
         "name": "Spring 2023",
-        "suffix": "202301"
+        "suffix": "202301",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": "2023-01-25",
+          "add_drop_deadline": "2023-02-07",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2023-03/reg-guide-2022-23.pdf"
+        }
       },
       {
         "id": "202308",
         "name": "Fall 2023",
-        "suffix": "202308"
+        "suffix": "202308",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": "2023-08-28",
+          "add_drop_deadline": "2023-09-11",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2023-03/reg-guide-2023-24.pdf"
+        }
       },
       {
         "id": "202401",
         "name": "Spring 2024",
-        "suffix": "202401"
+        "suffix": "202401",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": "2024-01-24",
+          "add_drop_deadline": "2024-02-06",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2023-03/reg-guide-2023-24.pdf"
+        }
       },
       {
         "id": "202408",
         "name": "Fall 2024",
-        "suffix": "202408"
+        "suffix": "202408",
+        "dates": {
+          "priority_registration": "2024-03-28",
+          "first_day_of_classes": "2024-08-26",
+          "add_drop_deadline": "2024-09-09",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2024-03/reg-guide-2024-25.pdf"
+        }
       },
       {
         "id": "202501",
         "name": "Spring 2025",
-        "suffix": "202501"
+        "suffix": "202501",
+        "dates": {
+          "priority_registration": "2024-10-24",
+          "first_day_of_classes": "2025-01-27",
+          "add_drop_deadline": "2025-02-07",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2024-03/reg-guide-2024-25.pdf"
+        }
       },
       {
         "id": "202508",
         "name": "Fall 2025",
-        "suffix": "202508"
+        "suffix": "202508",
+        "dates": {
+          "priority_registration": "2025-03-27",
+          "first_day_of_classes": "2025-09-02",
+          "add_drop_deadline": "2025-09-15",
+          "source": "https://registrar.umd.edu/sites/default/files/2025-03/reg-guide-2025-26.pdf"
+        }
       },
       {
         "id": "202601",
         "name": "Spring 2026",
-        "suffix": "202601"
+        "suffix": "202601",
+        "dates": {
+          "priority_registration": "2025-10-30",
+          "first_day_of_classes": "2026-01-26",
+          "add_drop_deadline": "2026-02-06",
+          "source": "https://registrar.umd.edu/sites/default/files/2025-03/reg-guide-2025-26.pdf"
+        }
       },
       {
         "id": "202605",
         "name": "Summer 2026",
         "suffix": "202605",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": null,
+          "add_drop_deadline": null,
+          "source": null
+        },
         "prefixes": [
           "AAAS",
           "AASP",
@@ -173,6 +227,12 @@
         "id": "202608",
         "name": "Fall 2026",
         "suffix": "202608",
+        "dates": {
+          "priority_registration": "2026-03-26",
+          "first_day_of_classes": "2026-08-31",
+          "add_drop_deadline": "2026-09-14",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2026-03/2026-2027%20Registration%20Guide.pdf"
+        },
         "prefixes": [
           "AAAS",
           "AAST",
@@ -387,6 +447,12 @@
         "id": "202612",
         "name": "Winter 2026",
         "suffix": "202612",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": null,
+          "add_drop_deadline": null,
+          "source": null
+        },
         "prefixes": [
           "AAAS",
           "AAST",
@@ -491,6 +557,12 @@
         "id": "202701",
         "name": "Spring 2027",
         "suffix": "202701",
+        "dates": {
+          "priority_registration": "2026-10-29",
+          "first_day_of_classes": "2027-01-27",
+          "add_drop_deadline": "2027-02-09",
+          "source": "https://www.registrar.umd.edu/sites/default/files/2026-03/2026-2027%20Registration%20Guide.pdf"
+        },
         "prefixes": [
           "AAAS",
           "AAST",
@@ -705,6 +777,12 @@
         "id": "202705",
         "name": "Summer 2027",
         "suffix": "202705",
+        "dates": {
+          "priority_registration": null,
+          "first_day_of_classes": null,
+          "add_drop_deadline": null,
+          "source": null
+        },
         "prefixes": [
           "AAAS",
           "AASP",

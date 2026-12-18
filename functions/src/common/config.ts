@@ -4,6 +4,12 @@ export type SemesterDefinition = {
     id: string;
     name: string;
     suffix: string;
+    dates: {
+        priority_registration: string | null;
+        first_day_of_classes: string | null;
+        add_drop_deadline: string | null;
+        source: string | null;
+    };
     prefixes?: string[];
 };
 
