@@ -19,6 +19,7 @@ resource "google_project_service" "enabled_apis" {
     "pubsub.googleapis.com",
     "storage.googleapis.com",
     "cloudscheduler.googleapis.com",
+    "cloudtasks.googleapis.com",
     "run.googleapis.com",
     "cloudtrace.googleapis.com",
     "telemetry.googleapis.com",

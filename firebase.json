@@ -1,6 +1,10 @@
 {
   "database": [
     {
+      "target": "notifications-rtdb",
+      "rules": "database.notifications.rules.json"
+    },
+    {
       "target": "default-rtdb",
       "rules": "database.default.rules.json"
     },

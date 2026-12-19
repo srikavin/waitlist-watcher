@@ -1,0 +1,31 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "inbox": {
+      "$uid": { ".read": "auth != null && auth.uid === $uid" }
+    },
+    "cleared": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".indexOn": ".value",
+        "$key": {
+          ".write": "auth != null && auth.uid === $uid && data.exists() && newData.val() === true"
+        }
+      }
+    },
+    "health": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        "$method": {
+          ".write": "auth != null && auth.uid === $uid && !newData.exists()"
+        }
+      }
+    },
+    "attempts": {
+      "$uid": {
+        "$id": { ".read": "auth != null && auth.uid === $uid && $uid !== '_shared'" }
+      }
+    }
+  }
+}

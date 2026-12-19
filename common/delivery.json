@@ -1,0 +1,8 @@
+{
+  "region": "us-east4",
+  "serviceAccount": "notification-tasks",
+  "queues": {
+    "discord": {"live": "delivery-discord-live", "bulk": "delivery-discord-bulk", "shards": 10, "rate": 0.2},
+    "web": {"live": "delivery-web-live", "bulk": "delivery-web-bulk", "shards": 5, "rate": 0.5}
+  }
+}

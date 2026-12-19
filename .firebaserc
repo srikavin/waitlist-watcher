@@ -5,6 +5,9 @@
   "targets": {
     "waitlist-watcher": {
       "database": {
+        "notifications-rtdb": [
+          "waitlist-watcher-notifications"
+        ],
         "default-rtdb": [
           "waitlist-watcher-default-rtdb"
         ],
