@@ -139,8 +139,18 @@ export const getSectionInformation = async (semester: string, prefix: string): P
                 description: courseData[courseId]?.description ?? "<none>",
                 sections: Object.fromEntries(course.find(".section").toArray().map(element => {
                     const section = $(element);
-                    const waitlistField = section.find(".waitlist-count");
-                    const holdfile = waitlistField.length === 2 ? parseNumber(waitlistField.eq(1).text()) : 0;
+                    // Testudo uses the same class for both counts and can omit either one.
+                    let waitlist = 0;
+                    let holdfile = 0;
+                    section.find(".waitlist-count").each((index, element) => {
+                        const count = $(element);
+                        const label = count.prev(".seats-info-label").text().trim();
+                        if (/^hold\s*file\b/i.test(label) || (!label && index === 1)) {
+                            holdfile = parseNumber(count.text());
+                        } else {
+                            waitlist = parseNumber(count.text());
+                        }
+                    });
                     const sectionName = section.find(".section-id").first().text().trim();
                     return [sectionName, {
                         section: sectionName,
@@ -148,8 +158,8 @@ export const getSectionInformation = async (semester: string, prefix: string): P
                         openSeats: parseNumber(section.find(".open-seats-count").first().text()),
                         totalSeats: parseNumber(section.find(".total-seats-count").first().text()),
                         instructor: section.find(".section-instructor").toArray().map(e => $(e).text()).sort().join(', '),
-                        waitlist: waitlistField.length > 0 ? parseNumber(waitlistField.first().text()) : 0,
-                        holdfile: holdfile
+                        waitlist,
+                        holdfile
                     }];
                 }))
             }];
