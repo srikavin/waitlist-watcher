@@ -1,3 +1,4 @@
+import {NotificationBell} from "../../screens/NotificationsScreen/Notifications";
 import {Button, Select} from "evergreen-ui";
 import {useContext} from "react";
 import {AuthContext} from "../../context/AuthContext";
@@ -7,7 +8,8 @@ import {useSemesterContext} from "../../context/SemesterContext";
 import styles from './Navigation.module.css'
 
 export function Navigation() {
-    const {isAuthed, getUser, logout} = useContext(AuthContext);
+    const {getUser, logout} = useContext(AuthContext);
+    const user = getUser();
     const {semester, semesters, setSemester} = useSemesterContext();
 
     return (
@@ -23,11 +25,12 @@ export function Navigation() {
                     <Select aria-label="Semester" value={semester.id} onChange={event => setSemester(event.target.value)}>
                         {Object.values(semesters).map(val => <option value={val.id} key={val.id}>{val.name}</option>)}
                     </Select>
-                    {!isAuthed ? (
+                    {!user ? (
                         <NavLink to="/login" className={styles.start}>Get started</NavLink>
                     ) : (
                         <>
-                            <NavLink to="/profile" className={styles.profile} title={getUser()?.email ?? "Your profile"}>Profile</NavLink>
+                            <NotificationBell key={user.uid} uid={user.uid}/>
+                            <NavLink to="/profile" className={styles.profile} title={user.email ?? "Your profile"}>Profile</NavLink>
                             <Button appearance="minimal" onClick={logout}>Log out</Button>
                         </>
                     )}

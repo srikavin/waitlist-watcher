@@ -1,12 +1,12 @@
 import {useCallback, useContext, useEffect, useState} from "react";
 import {Alert, Button, Card, Heading, Pane, Tab, Tablist, Text, TextInputField} from "evergreen-ui";
-import {auth, realtime_db} from "../../firebase";
+import {auth} from "../../firebase";
 import {LoginWithUMD} from "../../components/LoginWithUMD/LoginWithUMD";
 import {createUserWithEmailAndPassword, signInWithEmailAndPassword} from "firebase/auth";
-import {useNavigate} from "react-router-dom";
+import {useLocation, useNavigate} from "react-router-dom";
 import {AuthContext} from "../../context/AuthContext";
 import {useTitle} from "../../util/useTitle";
-import {get, ref} from "firebase/database";
+import {UserSubscriptionsContext} from "../../context/UserSubscriptions";
 
 
 export function LoginScreen() {
@@ -22,7 +22,10 @@ export function LoginScreen() {
     const navigate = useNavigate();
     useTitle(`Login/Sign up`);
 
-    const {isAuthed, getUser} = useContext(AuthContext);
+    const {isAuthed} = useContext(AuthContext);
+    const {settings, subscriptionMethods} = useContext(UserSubscriptionsContext);
+    const configured = subscriptionMethods.some(method => method !== "email");
+    const fromInbox = useLocation().state?.fromInbox === true;
 
     const loginCallback = useCallback(() => {
         setLoading(true);
@@ -59,19 +62,10 @@ export function LoginScreen() {
 
 
     useEffect(() => {
-        (async () => {
-            const subscriptions = await Promise.all([
-                get(ref(realtime_db, "user_settings/" + getUser()?.uid + "/discord")),
-                get(ref(realtime_db, "user_settings/" + getUser()?.uid + "/web_push")),
-                get(ref(realtime_db, "user_settings/" + getUser()?.uid + "/web_hook"))
-            ]);
-            if (subscriptions.some(e => e.exists() && e.val() != "")) {
-                navigate("/profile")
-            } else {
-                navigate("/onboarding");
-            }
-        })();
-    })
+        if (!isAuthed) return;
+        if (fromInbox) navigate("/notifications", {replace: true});
+        else if (settings !== undefined) navigate(!settings || configured ? "/profile" : "/onboarding");
+    }, [isAuthed, fromInbox, settings, configured, navigate]);
 
     if (isAuthed) {
         return <>Logged in...</>;

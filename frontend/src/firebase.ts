@@ -1,3 +1,4 @@
+import {notificationsUrl} from "@/common/notifications";
 import {collection, enableIndexedDbPersistence, initializeFirestore} from "firebase/firestore";
 import {initializeApp} from "firebase/app";
 import {browserLocalPersistence, getAuth, setPersistence} from "firebase/auth";
@@ -35,3 +36,5 @@ export const mostWatchedCoursesFunction = httpsCallable(functions, 'most_watched
 
 setPersistence(auth, browserLocalPersistence);
 enableIndexedDbPersistence(db).catch(console.error);
+
+export const notificationsDb = getDatabase(firebaseApp, notificationsUrl);

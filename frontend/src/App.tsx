@@ -1,3 +1,4 @@
+import {NotificationsScreen} from "./screens/NotificationsScreen/Notifications";
 import {useEffect, useState} from 'react'
 import './App.css'
 
@@ -18,7 +19,8 @@ import {clearIndexedDbPersistence, collection, doc, getDocFromServer} from "fire
 import {getDocFromCache} from "@firebase/firestore";
 import {useTitle} from "./util/useTitle";
 import {onValue, ref} from "firebase/database";
-import {UserSubscriptionsContext} from "./context/UserSubscriptions";
+import {methods} from "@/common/notifications";
+import {UserSettings, UserSubscriptionsContext} from "./context/UserSubscriptions";
 import {OnboardingScreen} from "./screens/OnboardingScreen/OnboardingScreen";
 import {FSCourseDataConverter, FSEventsConverter} from "@/common/firestore";
 import {CURRENT_SEMESTER_ID, FALLBACK_SEMESTER_ID, SEMESTER_DEFINITIONS} from "@/common/config";
@@ -64,6 +66,7 @@ function PageRenderer() {
                 <Route path="/department/:prefix" element={<PrefixRenderer/>}/>
                 <Route path="/departments" element={<DepartmentsScreen/>}/>
                 <Route path="/history/:name" element={<HistoryRenderer/>}/>
+                <Route path="/notifications" element={<NotificationsScreen/>}/>
                 <Route path="/profile" element={<ProfileScreen/>}/>
                 <Route path="/login" element={<LoginScreen/>}/>
                 <Route path="/onboarding" element={<OnboardingScreen/>}/>
@@ -80,8 +83,11 @@ function App() {
     const navigate = useNavigate();
     let [searchParams, _] = useSearchParams({semester: CURRENT_SEMESTER_ID});
     const [semester, setSemester] = useState(searchParams.get("semester")!);
-    const [subscriptionsBySemester, setSubscriptionsBySemester] = useState<Record<string, Record<string, any>>>({});
-    const [subscriptionMethods, setSubscriptionMethods] = useState<string[]>([]);
+    const [account, setAccount] = useState<{uid: string; settings: UserSettings | null}>();
+    const uid = user?.uid;
+    const settings = account?.uid === uid ? account?.settings : undefined;
+    const subscriptionsBySemester = settings?.subscriptions ?? {};
+    const subscriptionMethods = methods.filter(method => settings?.[method]);
 
     useEffect(() => {
         if (!localStorage.customToken) return;
@@ -137,27 +143,20 @@ function App() {
         return () => { cancelled = true; };
     }, [semester])
 
-    const [isPro, setIsPro] = useState(false);
-
     useEffect(() => {
-        if (!user) return;
-        return onValue(ref(realtime_db, "user_settings/" + user!.uid), e => {
-            const allSubs = (e.child("subscriptions").val() ?? {}) as Record<string, Record<string, any>>;
-            setSubscriptionsBySemester(allSubs);
-            setIsPro(e.child("paid_plan/" + semester).val() === "pro");
-            setSubscriptionMethods([
-                ...((e.child("email").val() ?? "") ? ["email"] : []),
-                ...((e.child("web_hook").val() ?? "") ? ["web_hook"] : []),
-                ...(e.child("web_push").exists() ? ["web_push"] : []),
-                ...((e.child("discord").val() ?? "") ? ["discord"] : []),
-            ]);
-        });
-    }, [user, semester]);
+        if (!uid) {
+            setAccount(undefined);
+            return;
+        }
+        return onValue(ref(realtime_db, "user_settings/" + uid), snapshot => {
+            setAccount({uid, settings: snapshot.val() ?? {}});
+        }, () => setAccount({uid, settings: null}));
+    }, [uid]);
 
     const authCtx = {
-        isAuthed: !!auth.currentUser,
+        isAuthed: !!user,
         getUser: () => user as User,
-        isPro: isPro,
+        isPro: settings?.paid_plan?.[semester] === "pro",
         logout: () => {
             auth.signOut();
             localStorage.removeItem("customToken");
@@ -179,7 +178,7 @@ function App() {
     return (
         <AuthContext.Provider value={authCtx}>
             <SemesterContextProvider value={semesterCtx}>
-                <UserSubscriptionsContext.Provider value={{subscriptionsBySemester, subscriptionMethods}}>
+                <UserSubscriptionsContext.Provider value={{subscriptionsBySemester, subscriptionMethods, settings}}>
                     <Navigation/>
                     <Routes>
                         <Route path="/" element={<LandingPageScreen/>}/>

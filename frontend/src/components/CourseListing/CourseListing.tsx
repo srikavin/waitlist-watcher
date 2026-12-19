@@ -90,16 +90,10 @@ export function WatchButtonBase(props: WatchButtonBaseProps) {
                             </Alert>
                         )}
 
-                        {subscriptionMethods.length === 0 && (
-                            <div className="my-4">
-                                <Alert intent="danger" title={"No notification methods set!"}>
-                                    <Text>
-                                        Setup notification methods in <NavLink to={"/profile"}>your
-                                        profile</NavLink> before watching courses.
-                                    </Text>
-                                </Alert>
-                            </div>
-                        )}
+                        {isAuthed && !subscriptionMethods.length && <p className="my-3 text-sm">
+                            Alerts will appear in your <NavLink to="/notifications">inbox</NavLink>.
+                            Add other delivery methods in <NavLink to="/profile">settings</NavLink>.
+                        </p>}
 
                         <Text>Which events would you like to watch?</Text>
 
@@ -119,7 +113,7 @@ export function WatchButtonBase(props: WatchButtonBaseProps) {
                         </Pane>
                     </Pane>
                     <Button isLoading={isLoading}
-                            disabled={!isAuthed || (Object.values(subscriptionState).filter(x => x).length !== 0 && subscriptionMethods.length === 0)}
+                            disabled={!isAuthed}
                             onClick={() => onSave(close)}>Save</Button>
                 </Pane>
             )}
