@@ -40,7 +40,7 @@ export function updateSemesters(config, html) {
         if (!config.semesters.semesters.some(term => term.id === id)) {
             config.semesters.semesters.push({
                 id,
-                name: `${TERM_NAMES[id.slice(-2)]} ${id.slice(0, 4)}`,
+                name: `${TERM_NAMES[id.slice(-2)]} ${Number(id.slice(0, 4)) + (id.slice(-2) === "12" ? 1 : 0)}`,
                 suffix: id,
                 dates: {priority_registration: null, first_day_of_classes: null, add_drop_deadline: null, source: null},
             });
