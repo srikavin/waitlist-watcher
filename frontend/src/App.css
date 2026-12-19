@@ -66,10 +66,14 @@ a:hover {
     text-decoration: none;
 }
 
-.course-table {
-    overflow-x: auto;
-    border: 1px solid #e2e8f0;
-    border-radius: 10px;
+.course-table thead th {
+    padding-block: 8px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.course-table tbody :is(th, td) {
+    padding-block: 10px;
 }
 
 @media (max-width: 640px) {
@@ -80,7 +84,7 @@ a:hover {
     }
 }
 
-.page-shell--history {
+.page-shell--cards {
     padding: 0;
     border: none;
     background: transparent;

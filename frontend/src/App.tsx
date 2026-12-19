@@ -58,10 +58,10 @@ function HistoryRenderer() {
 
 function PageRenderer() {
     const {pathname} = useLocation();
-    const isHistory = /^\/history\/[^/]+\/?$/.test(pathname);
+    const hasSectionCards = /^\/profile\/?$/.test(pathname) || /^\/(history|department)\/[^/]+\/?$/.test(pathname);
     const isAccountPage = pathname === "/login" || pathname === "/onboarding";
     return (
-        <main className={`page-shell${isAccountPage ? " page-shell--account" : ""}${isHistory ? " page-shell--history" : ""}`}>
+        <main className={`page-shell${isAccountPage ? " page-shell--account" : ""}${hasSectionCards ? " page-shell--cards" : ""}`}>
             <Routes>
                 <Route path="/department/:prefix" element={<PrefixRenderer/>}/>
                 <Route path="/departments" element={<DepartmentsScreen/>}/>

@@ -6,7 +6,6 @@ import {useContext, useEffect, useState} from "react";
 import {
     Alert,
     Button,
-    Card,
     EmptyState,
     FormField,
     FormFieldDescription,
@@ -210,7 +209,7 @@ function NotificationSettings() {
     }, [location]);
 
     return (
-        <section id="notifications" tabIndex={-1} className="scroll-mt-6">
+        <section id="notifications" tabIndex={-1} className="section-card scroll-mt-6">
             <Heading size={800}>Notification Settings</Heading>
             <Text>Course alerts always appear in your <RouterLink to="/notifications">inbox</RouterLink>. External delivery is optional.</Text>
 
@@ -263,9 +262,9 @@ export function ProfileScreen() {
 
     return (
         <>
-            <Heading size={900} marginBottom={15}>Settings</Heading>
-            <Pane display="flex" gap={10} flexDirection="column" marginBottom={80}>
-                <Card border="1px solid #c1c4d6" paddingY={20} paddingX={15}>
+            <Heading size={900} className="text-slate-900">Settings</Heading>
+            <div className="mt-4 flex flex-col gap-5">
+                <section className="section-card">
                     <Heading size={800}>Login Settings</Heading>
 
                     <Pane marginY={20}>
@@ -278,13 +277,11 @@ export function ProfileScreen() {
                     </Pane>
 
                     <Button>Save</Button>
-                </Card>
+                </section>
 
-                <Card border="1px solid #c1c4d6" paddingY={20} paddingX={15}>
-                    <NotificationSettings/>
-                </Card>
+                <NotificationSettings/>
 
-                <Card border="1px solid #c1c4d6" paddingY={20} paddingX={15}>
+                <section className="section-card">
                     <Heading size={800}>Your subscriptions</Heading>
                     <Text>Edit and delete your subscriptions. Removing all subscription categories will unsubscribe
                         you.</Text>
@@ -292,13 +289,12 @@ export function ProfileScreen() {
                     <Pane marginTop={10}>
                         <CurrentSubscriptions/>
                     </Pane>
-                </Card>
+                </section>
 
-
-                <Card border="1px solid #c1c4d6" paddingY={20} paddingX={15}>
+                <section className="section-card">
                     <DeleteAccount/>
-                </Card>
-            </Pane>
+                </section>
+            </div>
         </>
     );
 }

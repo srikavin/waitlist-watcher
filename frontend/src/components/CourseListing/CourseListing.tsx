@@ -2,7 +2,7 @@ import {realtime_db} from "../../firebase";
 import {doc, onSnapshot} from "firebase/firestore";
 import {useCallback, useContext, useEffect, useState} from "react";
 import {AuthContext} from "../../context/AuthContext";
-import {Alert, Button, Checkbox, EmptyState, Heading, Pane, Popover, Spinner, Table, Text, Tooltip} from "evergreen-ui";
+import {Alert, Button, Checkbox, EmptyState, Heading, Pane, Popover, Spinner, Text, Tooltip} from "evergreen-ui";
 import dayjs from 'dayjs'
 import relativeTime from "dayjs/plugin/relativeTime";
 import {get, ref, update} from "firebase/database";
@@ -514,9 +514,9 @@ export function CourseListing(props: CourseListingProps) {
     }, [setCourses, semester, semesters]);
 
     const headingPane = (
-        <Pane display="flex" paddingY={16} flexBasis="bottom" flexDirection="column" width="fit-content">
+        <Pane display="flex" gap={4} flexDirection="column" width="fit-content">
             <Pane display="flex" flexDirection="row" flexWrap="wrap" alignItems="center" gap={12}>
-                <Heading size={900}>{prefix}</Heading>
+                <Heading size={900} className="text-slate-900">{prefix}</Heading>
                 <WatchDepartmentButton departmentName={prefix}/>
             </Pane>
             <Tooltip content={`${courses?.lastRun}\nUpdated a total of ${courses?.updateCount} times`}>
@@ -543,62 +543,66 @@ export function CourseListing(props: CourseListingProps) {
         <>
             {headingPane}
 
-            {Object.values(courses.latest)
-                .sort((a, b) => a.course.localeCompare(b.course))
-                .map((e) => (
-                    <Pane key={e.course} display="flex" paddingY={16} flexBasis="bottom" flexDirection="column" gap={8}>
-                        <Pane display="flex" alignItems="center" flexWrap="wrap" gap={12}>
-                            <Heading size={700}>
-                                <Link to={`/history/${e.course}`}>{e.course} - {e.name}</Link>
-                            </Heading>
-                            <WatchCourseButton courseName={e.course}/>
-                        </Pane>
-                        <div className="course-table">
-                        <Table minWidth="800px">
-                            <Table.Head>
-                                <Table.TextHeaderCell flexBasis={100} flexShrink={0}
-                                                      flexGrow={0}>Section</Table.TextHeaderCell>
-                                <Table.TextHeaderCell flexBasis={150} flexShrink={0}
-                                                      flexGrow={0}>Instructor</Table.TextHeaderCell>
-                                <Table.TextHeaderCell>Open Seats</Table.TextHeaderCell>
-                                <Table.TextHeaderCell>Total Seats</Table.TextHeaderCell>
-                                <Table.TextHeaderCell>Waitlist</Table.TextHeaderCell>
-                                <Table.TextHeaderCell>Holdfile</Table.TextHeaderCell>
-                                <Table.TextHeaderCell></Table.TextHeaderCell>
-                            </Table.Head>
-                            <Table.Body>
-                                {Object.values(e.sections).length === 0 ? (
-                                    <EmptyState
-                                        title="No sections."
-                                        iconBgColor="#EDEFF5"
-                                        description="This course has no sections."
-                                        icon={<></>}/>
-                                ) : (
-                                    <>{Object.entries(e.sections)
-                                        .sort((a, b) => a[0].localeCompare(b[0]))
-                                        .map(([_, section]) => (
-                                            <Table.Row key={section.section}>
-                                                <Table.TextCell flexBasis={100} flexShrink={0}
-                                                                flexGrow={0}>
-                                                    <Link
-                                                        to={`/history/${e.course}-${section.section}`}>{section.section}</Link>
-                                                </Table.TextCell>
-                                                <Table.TextCell flexBasis={150} flexShrink={0}
-                                                                flexGrow={0}><ProfessorNames name={section.instructor}/></Table.TextCell>
-                                                <Table.TextCell isNumber>{section.openSeats}</Table.TextCell>
-                                                <Table.TextCell isNumber>{section.totalSeats}</Table.TextCell>
-                                                <Table.TextCell isNumber>{section.waitlist}</Table.TextCell>
-                                                <Table.TextCell isNumber>{section.holdfile}</Table.TextCell>
-                                                <Table.TextCell><WatchButton courseName={e.course}
-                                                                             sectionName={section.section}/></Table.TextCell>
-                                            </Table.Row>
-                                        ))}</>
-                                )}
-                            </Table.Body>
-                        </Table>
-                        </div>
-                    </Pane>
-                ))}
+            <div className="mt-4 space-y-5">
+                {Object.values(courses.latest)
+                    .sort((a, b) => a.course.localeCompare(b.course))
+                    .map((e) => (
+                        <section key={e.course} className="section-card flex flex-col gap-3">
+                            <div className="flex items-start justify-between gap-3 sm:grid sm:grid-cols-[max-content_1fr] sm:items-center sm:gap-y-1">
+                                <h2 className="min-w-0 sm:contents">
+                                    <Link to={`/history/${e.course}`}
+                                          className="flex flex-col gap-1 sm:contents">
+                                        <span className="text-xl font-bold text-blue-600">{e.course}</span>
+                                        <span className="col-span-full row-start-2 break-words text-base font-medium text-slate-700">{e.name}</span>
+                                    </Link>
+                                </h2>
+                                <div className="justify-self-start">
+                                    <WatchCourseButton courseName={e.course}/>
+                                </div>
+                            </div>
+                            <div className="relative overflow-x-auto">
+                                <table aria-label={`${e.course} sections`}
+                                       className="course-table w-full min-w-[680px] table-fixed text-right text-sm tabular-nums text-slate-700">
+                                    <thead className="border-b border-slate-200 text-xs text-slate-600">
+                                        <tr>
+                                            <th className="w-[12%] text-left">Section</th>
+                                            <th className="w-[28%] text-left">Instructor</th>
+                                            <th className="text-right">Open seats</th>
+                                            <th className="text-right">Total seats</th>
+                                            <th className="text-right">Waitlist</th>
+                                            <th className="text-right">Holdfile</th>
+                                            <th><span className="sr-only">Actions</span></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-slate-100">
+                                        {Object.keys(e.sections).length === 0 && (
+                                            <tr><td colSpan={7} className="text-center text-slate-500">No sections.</td></tr>
+                                        )}
+                                        {Object.entries(e.sections)
+                                            .sort((a, b) => a[0].localeCompare(b[0]))
+                                            .map(([_, section]) => (
+                                                <tr key={section.section} className="hover:bg-slate-50">
+                                                    <th scope="row" className="text-left font-medium">
+                                                        <Link to={`/history/${e.course}-${section.section}`}>{section.section}</Link>
+                                                    </th>
+                                                    <td className="break-words text-left">
+                                                        <ProfessorNames name={section.instructor}/>
+                                                    </td>
+                                                    <td>{section.openSeats}</td>
+                                                    <td>{section.totalSeats}</td>
+                                                    <td>{section.waitlist}</td>
+                                                    <td>{section.holdfile}</td>
+                                                    <td>
+                                                        <WatchButton courseName={e.course} sectionName={section.section}/>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </section>
+                    ))}
+            </div>
         </>
     );
 }
