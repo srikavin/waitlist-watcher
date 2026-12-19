@@ -1,126 +1,51 @@
 import type {CloudEvent} from "firebase-functions/v2";
 import type {MessagePublishedData} from "firebase-functions/v2/pubsub";
-
+import type {CourseEvent} from "../common/events";
 import {rtdb} from "../common";
-import {publishNotifications} from "./send";
-import {notify_discord_server} from "./discord_server_notifier";
+import {inBatches, publish, publishForUser} from "./publish";
 
-export const sendNotifications = async (event: CloudEvent<MessagePublishedData>) => {
-    const parsedData = JSON.parse(Buffer.from(event.data.message.data, 'base64').toString());
+type Subscribers = Record<string, Partial<Record<CourseEvent["type"], boolean>>>;
+const defaults = {
+    course_removed: true, course_added: true, course_name_changed: true, course_description_changed: true,
+    meeting_times_changed: true, section_removed: true, section_added: true, instructor_changed: true
+};
 
-    const {prefix, events, semester: batchSemester} = parsedData.data;
+export async function sendNotifications(message: CloudEvent<MessagePublishedData>) {
+    const {prefix, events, semester: batchSemester} = message.data.message.json.data as {
+        prefix: string; events?: CourseEvent[]; semester?: string;
+    };
+    if (!events?.length) return;
+    const semester = batchSemester ?? events[0].semester;
+    if (!semester || !prefix) return;
 
-    if (events === undefined) {
-        console.log("Likely got old message. Skipping.")
-        return;
+    const cache = new Map<string, Promise<Subscribers>>();
+    function subscribers(path: string) {
+        if (!cache.has(path)) cache.set(path, rtdb.ref(path).get().then(snapshot => snapshot.val() ?? {}));
+        return cache.get(path)!;
     }
 
-    console.log(process.env.VAPID_PRIV_KEY);
+    const recipients = new Map<string, CourseEvent[]>();
+    await inBatches(events, async event => {
+        const scopes = await Promise.all([
+            subscribers(`everything_subscriptions/${semester}`),
+            subscribers(`department_subscriptions/${semester}/${prefix}`),
+            subscribers(`course_subscriptions/${semester}/${event.course}`),
+            ...(event.section ? [subscribers(`section_subscriptions/${semester}/${event.course}/${event.section}`)] : [])
+        ]);
+        for (const uid of new Set(scopes.flatMap(scope => Object.keys(scope)))) {
+            const preferences = Object.assign({}, defaults, ...scopes.map(scope => scope[uid]));
+            if (preferences[event.type] !== true) continue;
+            if (!recipients.has(uid)) recipients.set(uid, []);
+            recipients.get(uid)!.push(event);
+        }
+    }, 50);
 
-    console.log("Notifying users of changes in ", prefix, events.length);
-
-    const courseSubscribersCache: Record<string, any> = {}
-    const sectionSubscribersCache: Record<string, any> = {}
-
-    const cachePromises = [];
-    const cacheSeen = new Set();
-    const semester = batchSemester ?? events[0]?.semester;
-    if (!semester) {
-        console.warn("Missing semester for event batch. Skipping notifications.");
-        return;
+    const channels = (await rtdb.ref("discord_server_channels/" + prefix).get()).val() ?? {};
+    const work: (() => Promise<void>)[] = [];
+    for (const [uid, matches] of recipients) {
+        matches.sort((a, b) => a.id.localeCompare(b.id));
+        work.push(() => publishForUser(uid, matches));
     }
-
-    for (const event of events) {
-        let key = `${semester}:${event.course}`;
-        if (event.section) {
-            key += '-' + event.section;
-        }
-
-        if (!cacheSeen.has(key) && event.section) {
-            cachePromises.push((async () => {
-                sectionSubscribersCache[key] = await rtdb.ref(`section_subscriptions/${semester}/${event.course}/${event.section}`).once('value');
-            })())
-            cacheSeen.add(key);
-        }
-
-        const courseKey = `${semester}:${event.course}`;
-        if (!cacheSeen.has(courseKey)) {
-            cachePromises.push((async () => {
-                courseSubscribersCache[courseKey] = await rtdb.ref(`course_subscriptions/${semester}/${event.course}/`).once('value');
-            })());
-            cacheSeen.add(courseKey);
-        }
-    }
-
-    const departmentSubscribers = (await rtdb.ref(`department_subscriptions/${semester}/${prefix}`).once('value')).val() || {};
-    const everythingSubscribers = (await rtdb.ref(`everything_subscriptions/${semester}`).once('value')).val() || {};
-
-    await Promise.all(cachePromises);
-
-    const promises: Promise<any>[] = [];
-
-
-    promises.push(notify_discord_server(prefix, events));
-
-    for (const event of events) {
-        const {type} = event;
-
-        let sectionSubscribers: any = {};
-        if (event.section) {
-            sectionSubscribers = sectionSubscribersCache[`${semester}:${event.course}-${event.section}`];
-            sectionSubscribers = sectionSubscribers.val() || {};
-        }
-
-        let courseSubscribers = courseSubscribersCache[`${semester}:${event.course}`];
-        courseSubscribers = courseSubscribers.val() || {};
-
-        let subscribers: any = [];
-        subscribers = subscribers.concat(Object.keys(sectionSubscribers));
-        subscribers = subscribers.concat(Object.keys(courseSubscribers));
-        subscribers = subscribers.concat(Object.keys(departmentSubscribers));
-        subscribers = subscribers.concat(Object.keys(everythingSubscribers));
-
-        subscribers = [...new Set(subscribers)]
-
-        console.log("Found subscribers", subscribers);
-
-        for (const key of subscribers) {
-            const defaultsChannels = {
-                "course_removed": true,
-                "course_added": true,
-                "course_name_changed": true,
-                "course_description_changed": true,
-                "meeting_times_changed": true,
-                "section_removed": true,
-                "section_added": true,
-                "instructor_changed": true,
-            };
-
-            const merged = {
-                ...defaultsChannels,
-                ...everythingSubscribers?.[key],
-                ...departmentSubscribers?.[key],
-                ...courseSubscribers?.[key],
-                ...sectionSubscribers?.[key],
-            };
-
-            if (merged[type] !== true) {
-                continue;
-            }
-
-            const subscription_methods = await rtdb.ref("user_settings/" + key).once('value');
-            if (!subscription_methods.exists()) continue;
-
-            const sub_methods = subscription_methods.val();
-            promises.push(publishNotifications(sub_methods, key, event));
-        }
-    }
-
-    const results = await Promise.allSettled(promises);
-
-    results.forEach((e) => {
-        if (e.status === 'rejected') {
-            console.error("results", "rejected", e.reason)
-        }
-    });
+    for (const discord of Object.values<string>(channels)) work.push(() => publish(events, {discord}, {prefix}));
+    await inBatches(work, start => start(), 6);
 }

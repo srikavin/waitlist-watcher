@@ -1,6 +1,7 @@
 import * as functions from "firebase-functions/v1";
 import {onMessagePublished} from "firebase-functions/v2/pubsub";
 import {onRequest} from "firebase-functions/v2/https";
+import * as delivery from "./notifier/worker/config";
 import {SEMESTER_DEFINITIONS} from "./common/config";
 
 const dynamicExports = exports as Record<string, unknown>;
@@ -31,7 +32,8 @@ export const notifierfunction = onMessagePublished({
     topic: "prefix-update",
     memory: "256MiB",
     cpu: 'gcf_gen1',
-    secrets: ["DISCORD_CLIENT_SECRET", "VAPID_PRIV_KEY", "EMAIL_SECRET"],
+    retry: true,
+    timeoutSeconds: 300,
     region: "us-east1"
 }, async event => {
     const {sendNotifications} = await import("./notifier/notifier");
@@ -104,7 +106,6 @@ export const test_notification =
             invoker: "public",
             memory: "256MB",
             timeoutSeconds: 30,
-            secrets: ["DISCORD_CLIENT_SECRET", "VAPID_PRIV_KEY", "EMAIL_SECRET"],
         })
         .https.onCall(async (data, context) => {
             const {testNotify} = await import("./notifier/test_notify");
@@ -153,3 +154,27 @@ export const most_watched_courses =
             const {mostWatchedCourses} = await import("./most_watched_courses");
             return mostWatchedCourses(data);
         });
+
+export const deliveralert = onRequest({
+    invoker: delivery.serviceAccountEmail,
+    region: delivery.region,
+    cpu: "gcf_gen1",
+    memory: "256MiB",
+    timeoutSeconds: 45,
+    secrets: ["VAPID_PRIV_KEY", "EMAIL_SECRET"]
+}, async (req, res) => {
+    const {deliver} = await import("./notifier/worker/deliver");
+    res.sendStatus(await deliver(req.body) ? 204 : 500);
+});
+
+export const expireNotifications = functions.region("us-central1").pubsub.schedule("every 24 hours").onRun(async () => {
+    const {cleanup} = await import("./notifier/inbox");
+    await cleanup();
+});
+
+export const deleteNotifications = functions.region("us-central1").auth.user().onDelete(async user => {
+    const {notifications} = await import("./notifier/inbox");
+    await notifications.ref().update(Object.fromEntries(
+        ["inbox", "cleared", "attempts", "health"].map(root => [root + "/" + user.uid, null])
+    ));
+});

@@ -1,30 +1,26 @@
-import {rtdb} from "../common";
-import {publishNotifications} from "./send";
+import {randomUUID} from "node:crypto";
+import {publishForUser} from "./publish";
+import {CURRENT_SEMESTER_ID} from "../common/config";
 import {CallableContext} from "firebase-functions/v1/https";
 
 export async function testNotify(data: any, context: CallableContext) {
-    const userid = context.auth?.uid ?? false;
+    const uid = context.auth?.uid;
 
-    if (!userid) {
+    if (!uid) {
         return {success: false, error: "invalid userid"};
     }
 
-    const subscription_methods = await rtdb.ref("user_settings/" + userid).once('value');
-    if (!subscription_methods.exists()) return;
-
-    const sub_methods = subscription_methods.val();
-
-    await publishNotifications(sub_methods, userid, {
+    await publishForUser(uid, [{
         type: "test_notification",
-        id: "TEST-EVENT-ID",
-        timestamp: "timestamp",
+        id: randomUUID(),
+        timestamp: new Date().toISOString(),
         title: "This is what an event looks like",
-        semester: "202301",
+        semester: CURRENT_SEMESTER_ID,
         course: "TEST",
         section: "101",
         new: "New Value",
         old: "Old Value",
-    });
+    }]);
 
     return {success: true};
 }

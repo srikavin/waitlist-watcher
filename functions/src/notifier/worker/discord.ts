@@ -1,14 +1,16 @@
 import {
     AddRemoveEvents,
     CourseEvent,
+    CourseEventCourseAdded,
+    CourseEventSectionAdded,
     CourseEventOpenSeatAvailable,
     EventTypes,
     IChangeEvent,
     ICourseEvent,
     ICourseSectionEvent,
     TestNotificationEvent
-} from "../common/events";
-import {SEMESTER_NAME_BY_ID} from "../common/config";
+} from "../../common/events";
+import {SEMESTER_NAME_BY_ID} from "../../common/config";
 
 const generateFooter = (event: CourseEvent) => {
     return {
@@ -224,6 +226,34 @@ const unknownEvent = (event: any) => {
         })),
         "footer": generateFooter(event)
     };
+}
+
+type Addition = CourseEventCourseAdded | CourseEventSectionAdded;
+
+export function batchDiscordAdditions(events: Addition[]) {
+    const batches: Addition[][] = [];
+    let batch: Addition[] = [];
+    const urls = new Set<string>();
+    let characters = 0;
+
+    const revisionPadding = Math.max(0, 63 - String(process.env.K_REVISION).length);
+    for (const event of events) {
+        const embed = event.type === "section_added" ? sectionAdded(event) : courseAdded(event);
+        const size = embed.title.length + embed.footer.text.length + revisionPadding +
+            embed.fields.reduce((sum, field) => sum + field.name.length + field.value.length, 0);
+
+        if (batch.length === 10 || characters + size > 6000 || urls.has(embed.url)) {
+            batches.push(batch);
+            batch = [];
+            urls.clear();
+            characters = 0;
+        }
+        batch.push(event);
+        urls.add(embed.url);
+        characters += size;
+    }
+    if (batch.length) batches.push(batch);
+    return batches;
 }
 
 export const getDiscordContent = (events: Array<CourseEvent | TestNotificationEvent>) => {
