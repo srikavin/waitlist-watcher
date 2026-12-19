@@ -15,8 +15,11 @@ on:
       - "web/**"
       - "functions/**"
       - "common/config.json"
+      - "common/delivery.json"
+      - "common/notifications.ts"
       - "database.default.rules.json"
       - "database.live.rules.json"
+      - "database.notifications.rules.json"
       - "firestore.rules"
       - "firestore.indexes.json"
       - "firebase.json"
@@ -35,6 +38,15 @@ jobs:
         working-directory: ./frontend
       - run: npm ci && npm run build
         working-directory: ./web
+      - name: Test notification delivery
+        working-directory: ./functions
+        run: npm ci && npm test
+      - name: Deploy Firebase RTDB Rules
+        uses: w9jds/firebase-action@master
+        with:
+          args: deploy --only database:default-rtdb,database:live-stream-rtdb,database:notifications-rtdb
+        env:
+          GCP_SA_KEY: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_WAITLIST_WATCHER }}'
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: '${{ secrets.GITHUB_TOKEN }}'
@@ -46,12 +58,6 @@ jobs:
         uses: w9jds/firebase-action@master
         with:
           args: deploy --only functions --force --non-interactive
-        env:
-          GCP_SA_KEY: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_WAITLIST_WATCHER }}'
-      - name: Deploy Firebase RTDB Rules
-        uses: w9jds/firebase-action@master
-        with:
-          args: deploy --only database:default-rtdb,database:live-stream-rtdb
         env:
           GCP_SA_KEY: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_WAITLIST_WATCHER }}'
       - name: Deploy Firestore Rules
