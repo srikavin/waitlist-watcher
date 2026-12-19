@@ -161,7 +161,7 @@ export const deliveralert = onRequest({
     cpu: "gcf_gen1",
     memory: "256MiB",
     timeoutSeconds: 45,
-    secrets: ["VAPID_PRIV_KEY", "EMAIL_SECRET"]
+    secrets: ["VAPID_PRIV_KEY", "EMAIL_SECRET", "DISCORD_CLIENT_SECRET"]
 }, async (req, res) => {
     const {deliver} = await import("./notifier/worker/deliver");
     res.sendStatus(await deliver(req.body) ? 204 : 500);

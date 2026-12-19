@@ -6,7 +6,7 @@ export const attemptRetentionDays = 30;
 export const failureLimit = 5;
 export const systemPrefix = "system_";
 
-export const discordWebhook = /^https:\/\/discord\.com\/api\/(v\d+\/)?webhooks\/\d+\/[\w-]+/;
+export const discordWebhook = /^https:\/\/discord\.com\/api\/(?:v\d+\/)?webhooks\/\d+\/[\w-]+\/?(?:\?[^\s#]*)?$/;
 export const methods = ["discord", "web_push", "web_hook", "email"] as const;
 export type Method = typeof methods[number];
 export type Notice = CourseEvent | TestNotificationEvent;

@@ -7,8 +7,10 @@ import {getDiscordContent} from "./discord";
 import {discordWebhook, Result, vapidPublicKey} from "../../common/notifications";
 import {Destination, Job} from "./policy";
 
+const discordChannel = /^https:\/\/discord\.com\/api\/(?:v\d+\/)?channels\/\d+\/messages\/?$/;
+
 function payload(job: Job, destination: Destination) {
-    const headers = {"Content-Type": "application/json"};
+    const headers: Record<string, string> = {"Content-Type": "application/json"};
     const body = JSON.stringify(job.events[0]);
     if (job.method === "web_push") {
         if (typeof destination === "string") throw new Error("Invalid push subscription");
@@ -19,7 +21,11 @@ function payload(job: Job, destination: Destination) {
     if (typeof destination !== "string") throw new Error("Invalid notification destination");
     switch (job.method) {
         case "discord": {
-            if (!discordWebhook.test(destination)) throw new Error("Invalid Discord webhook");
+            const endpoint = job.uid ? discordWebhook : discordChannel;
+            if (!endpoint.test(destination)) return null;
+            const token = process.env.DISCORD_CLIENT_SECRET;
+            if (!token) throw new Error("Missing Discord bot token");
+            headers.Authorization = `Bot ${token}`;
             const message = {...getDiscordContent(job.events), allowed_mentions: {parse: []}};
             return {url: destination, headers, body: JSON.stringify(message)};
         }
@@ -45,7 +51,9 @@ export function publicAddress(address: string) {
 export async function send(job: Job, destination: Destination): Promise<Result> {
     const signal = AbortSignal.timeout(10_000);
     try {
-        const {url, headers, body} = payload(job, destination);
+        const post = payload(job, destination);
+        if (!post) return {error: "blocked"};
+        const {url, headers, body} = post;
         const target = new URL(url);
         const httpAllowed = target.protocol === "http:" && job.method === "web_hook";
         if (target.protocol !== "https:" && !httpAllowed) return {error: "blocked"};

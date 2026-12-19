@@ -42,6 +42,39 @@ test("long Discord additions split before the combined text limit", () => {
     }
 });
 
+test("Discord authenticates both destination types only after validation", async t => {
+    const original = process.env.DISCORD_CLIENT_SECRET;
+    t.after(() => {
+        if (original === undefined) delete process.env.DISCORD_CLIENT_SECRET;
+        else process.env.DISCORD_CLIENT_SECRET = original;
+    });
+    process.env.DISCORD_CLIENT_SECRET = "test-token";
+    const posts = [];
+    t.mock.method(require("node:dns/promises"), "lookup", async () => ({address: "1.1.1.1"}));
+    t.mock.method(require("node:https"), "request", (url, {headers}, receive) => ({
+        on() {},
+        end(body) {
+            posts.push([url.href, headers.Authorization, JSON.parse(body).embeds.length]);
+            receive({statusCode: 200, destroy() {}});
+        }
+    }));
+    const shared = {method: "discord", prefix: "CMSC", events: [addition(1), addition(2)]};
+    const personal = {method: "discord", uid: "user", events: [addition(1)]};
+    const channel = "https://discord.com/api/v10/channels/123/messages";
+    const webhook = "https://discord.com/api/webhooks/123/example";
+    await transport.send(shared, channel);
+    await transport.send(personal, webhook);
+    for (const [job, url] of [
+        [personal, channel], [shared, webhook], [personal, webhook + "/../other"],
+        [shared, channel.replace("discord.com", "discord.com.example.invalid")]
+    ]) {
+        assert.deepEqual(await transport.send(job, url), {error: "blocked"});
+    }
+    delete process.env.DISCORD_CLIENT_SECRET;
+    assert.deepEqual(await transport.send(personal, webhook), {error: "internal"});
+    assert.deepEqual(posts, [[channel, "Bot test-token", 2], [webhook, "Bot test-token", 1]]);
+});
+
 test("webhook responses return only the HTTP code", async t => {
     t.mock.method(require("node:dns/promises"), "lookup", async () => ({address: "1.1.1.1"}));
     t.mock.method(require("node:https"), "request", (_url, _options, receive) => ({
