@@ -1,5 +1,8 @@
+import {Link as RouterLink, useLocation} from "react-router-dom";
+import {DeliveryHealth} from "../NotificationsScreen/Notifications";
 import {AuthContext} from "../../context/AuthContext";
-import {useCallback, useContext, useEffect, useState} from "react";
+import {discordWebhook, vapidPublicKey} from "@/common/notifications";
+import {useContext, useEffect, useState} from "react";
 import {
     Alert,
     Button,
@@ -8,134 +11,64 @@ import {
     FormField,
     FormFieldDescription,
     Heading,
-    Link,
     Pane,
     SearchTemplateIcon,
     Text,
-    TextInput,
     TextInputField
 } from "evergreen-ui";
-import {auth, realtime_db, testNotifyFunction} from "../../firebase";
-import {get, onValue, ref, remove, set} from "firebase/database";
+import {auth, notificationsDb, realtime_db, testNotifyFunction} from "../../firebase";
+import {ref, remove, update} from "firebase/database";
 import {notifWorker} from "../../main";
 import {WatchButton, WatchCourseButton, WatchDepartmentButton, WatchEverythingButton} from "../../components/CourseListing/CourseListing";
 import {useTitle} from "../../util/useTitle";
 import {UserSubscriptionsContext} from "../../context/UserSubscriptions";
 import {useSemesterContext} from "../../context/SemesterContext";
 
-function EnableNotificationsButton() {
-    const [isLoading, setIsLoading] = useState(false);
-    const [isErrored, setIsErrored] = useState(false);
-    const [subscriptionUrl, setSubscriptionUrl] = useState("");
+type Webhooks = {discord?: string; web_hook?: string};
 
-    const {isAuthed, getUser} = useContext(AuthContext);
+async function saveDestinations(uid: string, changes: Webhooks & {web_push?: PushSubscriptionJSON | null}) {
+    await update(ref(realtime_db, "user_settings/" + uid), changes);
+    const resets = Object.fromEntries(Object.keys(changes).map(method => [method, null]));
+    await update(ref(notificationsDb, "health/" + uid), resets);
+}
 
-    const supportsWebPush = "Notification" in window;
+function PushSettings({uid, enabled}: {uid: string; enabled: boolean}) {
+    const [saving, setSaving] = useState(false);
+    const [error, setError] = useState(false);
+    const supported = "Notification" in window && "PushManager" in window && !!notifWorker;
 
-    const webPushRef = ref(realtime_db, "user_settings/" + getUser()?.uid + "/web_push");
-
-    useEffect(() => {
-        get(webPushRef).then((snapshot) => {
-            if (snapshot.exists()) {
-                setSubscriptionUrl(snapshot.val().endpoint);
+    async function toggle() {
+        setSaving(true);
+        setError(false);
+        try {
+            if (enabled) {
+                await saveDestinations(uid, {web_push: null});
+                return;
             }
-        })
-    })
-
-    const enablePushNotifications = useCallback(() => {
-        if (!supportsWebPush && notifWorker) return;
-
-        setIsLoading(true);
-
-        void async function () {
-            await window.Notification.requestPermission();
-
-            const worker = (await notifWorker) as ServiceWorkerRegistration;
-
-            const subscription = await worker.pushManager.subscribe({
+            const registration = await notifWorker;
+            if (!registration || await Notification.requestPermission() !== "granted") {
+                setError(true);
+                return;
+            }
+            const subscription = await registration.pushManager.subscribe({
                 userVisibleOnly: true,
-                applicationServerKey: new Uint8Array([
-                    4, 137, 80, 233, 3, 196, 13, 19, 122, 41, 99,
-                    111, 176, 44, 253, 87, 219, 93, 242, 240, 234, 59,
-                    244, 61, 102, 133, 23, 209, 208, 51, 28, 8, 70,
-                    85, 106, 0, 62, 56, 238, 43, 217, 229, 136, 31,
-                    170, 165, 247, 13, 250, 215, 6, 125, 253, 3, 127,
-                    157, 250, 99, 105, 36, 247, 23, 88, 106, 176
-                ])
+                applicationServerKey: vapidPublicKey
             });
-
-            console.log(subscription.toJSON());
-
-            await set(webPushRef, subscription.toJSON());
-
-            setSubscriptionUrl(subscription.endpoint);
-        }().then(() => {
-            setIsErrored(false);
-        }).catch((e) => {
-            console.error(e);
-            setIsErrored(true);
-        }).finally(() => setIsLoading(false));
-    }, []);
-
-    useEffect(() => {
-        if (!JSON.parse(localStorage.getItem("disabledNotifications") || "false")) {
-            enablePushNotifications();
+            await saveDestinations(uid, {web_push: subscription.toJSON()});
+        } catch {
+            setError(true);
+        } finally {
+            setSaving(false);
         }
-    }, []);
+    }
 
-    const disablePushNotifications = useCallback(() => {
-        localStorage.setItem("disabledNotifications", JSON.stringify(true));
-        setIsLoading(true);
-        set(webPushRef, {})
-            .then(() => {
-                setIsErrored(false)
-                setSubscriptionUrl('');
-            })
-            .catch((e) => {
-                console.error(e)
-                setIsErrored(true);
-            })
-            .finally(() => setIsLoading(false));
-    }, []);
-
-    return (
-        <>
-            {isErrored || !supportsWebPush && (
-                <Pane marginBottom={12}>
-                    {isErrored && (
-                        <Alert intent="danger">Failed to enable notifications</Alert>
-                    )}
-                    {!supportsWebPush && (
-                        <Alert intent="danger">
-                            <Pane marginTop={-4}>
-                                <Text size={400}>
-                                    Your browser doesn't support web push notifications
-                                    (<Link href="https://caniuse.com/push-api" target="_blank">view supported
-                                    browsers</Link>).
-                                </Text>
-                            </Pane>
-                        </Alert>
-                    )}
-                </Pane>
-            )}
-            <div>
-                {subscriptionUrl ? (
-                    <Pane display="flex" gap={10} width="100%">
-                        <Button isLoading={isLoading} onClick={disablePushNotifications}>
-                            Disable notifications
-                        </Button>
-                        <TextInput width="100%" disabled value={subscriptionUrl}/>
-                    </Pane>
-
-                ) : (
-                    <Button isLoading={isLoading || !isAuthed} onClick={enablePushNotifications}
-                            disabled={!supportsWebPush}>
-                        Enable notifications
-                    </Button>
-                )}
-            </div>
-        </>
-    );
+    return <FormField label="Web Push Notifications" description="Receive notifications through your browser">
+        {error && <Alert intent="danger">Could not update browser notifications.</Alert>}
+        {!supported && <Text>This browser doesn’t support push notifications.</Text>}
+        {(enabled || supported) && <Button isLoading={saving} onClick={toggle}>
+            {enabled ? "Disable notifications" : "Enable notifications"}
+        </Button>}
+    </FormField>;
 }
 
 function CurrentSubscriptions() {
@@ -203,147 +136,86 @@ function CurrentSubscriptions() {
 }
 
 export function NotificationSettingsBody() {
-    const {isAuthed, getUser} = useContext(AuthContext);
+    const user = useContext(AuthContext).getUser();
+    const {settings} = useContext(UserSubscriptionsContext);
+    const [changes, setChanges] = useState<Webhooks>({});
+    const [status, setStatus] = useState("");
+    const [saving, setSaving] = useState(false);
 
-    const [discordUrl, setDiscordUrl] = useState('');
-    const [email, setEmail] = useState('');
-    const [webhookUrl, setWebhookUrl] = useState('');
+    if (settings === null) return <Alert intent="danger">Could not load notification settings.</Alert>;
+    if (!user || !settings) return <Text>Loading notification settings…</Text>;
 
-    const [storedDiscordUrl, setStoredDiscordUrl] = useState('');
-    const [storedWebhookUrl, setStoredWebhookUrl] = useState('');
-    const [storedEmail, setStoredEmail] = useState('');
+    const discord = changes.discord ?? settings.discord ?? "";
+    const webhook = changes.web_hook ?? settings.web_hook ?? "";
+    const invalidDiscord = !!discord && !discordWebhook.test(discord);
+    const invalidWebhook = webhook !== "" && !/^https?:\/\//.test(webhook);
+    const disabled = invalidDiscord || invalidWebhook || saving;
+    const modified = Object.keys(changes).length > 0;
+    const {uid} = user;
 
-    const discordUrlRef = ref(realtime_db, "user_settings/" + getUser()?.uid + "/discord");
-    const webhookUrlRef = ref(realtime_db, "user_settings/" + getUser()?.uid + "/web_hook");
-    const emailRef = ref(realtime_db, "user_settings/" + getUser()?.uid + "/email");
+    async function save(test: boolean) {
+        setSaving(true);
+        setStatus("");
+        try {
+            if (modified) await saveDestinations(uid, changes);
+            setChanges({});
+            if (test) await testNotifyFunction();
+            setStatus(test ? "Test queued." : "Saved!");
+        } catch {
+            setStatus(test ? "Could not save and queue the test." : "Failed to save.");
+        } finally {
+            setSaving(false);
+        }
+    }
 
-    const [statusText, setStatusText] = useState('')
-    const [isLoading, setIsLoading] = useState(false)
-
-    const isModified = storedDiscordUrl !== discordUrl || storedWebhookUrl !== webhookUrl || email != storedEmail;
-
-    const save = useCallback((clearStatus: boolean) => {
-        if (!isAuthed) return Promise.resolve();
-
-        return (async () => {
-            setIsLoading(true);
-            try {
-                await set(discordUrlRef, discordUrl);
-                await set(webhookUrlRef, webhookUrl);
-                await set(emailRef, email);
-                setStatusText('Saved!');
-            } catch (e) {
-                console.error(e);
-                setStatusText('Failed to save!');
-            } finally {
-                setIsLoading(false);
-            }
-            if (clearStatus) {
-                setTimeout(() => setStatusText(''), 5000);
-            }
-        })();
-    }, [isAuthed, discordUrl, webhookUrl, email])
-
-    useEffect(() => {
-        return onValue(discordUrlRef, e => {
-            if (e.exists()) {
-                setDiscordUrl(e.val());
-                setStoredDiscordUrl(e.val());
-            }
-        });
-    }, []);
-
-    useEffect(() => {
-        return onValue(webhookUrlRef, e => {
-            if (e.exists()) {
-                setWebhookUrl(e.val());
-                setStoredWebhookUrl(e.val());
-            }
-        });
-    }, []);
-
-    useEffect(() => {
-        return onValue(emailRef, e => {
-            if (e.exists()) {
-                setEmail(e.val());
-                setStoredEmail(e.val());
-            }
-        });
-    }, [])
-
-    const isDiscordUrlValid = discordUrl === "" || /^https:\/\/discord.com\/api\//.test(discordUrl);
-    const isUrlValid = webhookUrl === "" || /^https?:\/\//.test(webhookUrl);
-    const isEmailValid = email === "" || (email.includes("@") && email.includes("."));
-
-    return (
-        <>
-            <Pane>
-                <Pane marginY={20}>
-                    <FormField
-                        label="Web Push Notifications"
-                        description="Receive notifications through your browser">
-                        <Pane display="flex" flexDirection="column">
-                            <EnableNotificationsButton/>
-                        </Pane>
-                    </FormField>
-                </Pane>
-                <TextInputField
-                    label="Discord Webhook URL"
-                    description={<FormFieldDescription>Receive notifications on a Discord server <a
-                        href="https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks">(more
-                        details)</a></FormFieldDescription>}
-                    placeholder="https://discord.com/api/webhooks/<...>/<...>"
-                    value={discordUrl}
-                    isInvalid={!isDiscordUrlValid}
-                    validationMessage={!isDiscordUrlValid ? "A discord webhook must start with https://discord.com/api/" : null}
-                    onChange={(e: any) => setDiscordUrl(e.target.value)}
-                />
-                <TextInputField
-                    label="Webhook URL"
-                    description="Receive notifications at a custom Webhook URL"
-                    placeholder="https://example.com/course_changed"
-                    value={webhookUrl}
-                    isInvalid={!isUrlValid}
-                    validationMessage={!isUrlValid ? "A webhook url must start with http:// or https://" : null}
-                    onChange={(e: any) => setWebhookUrl(e.target.value)}
-                />
-                <TextInputField
-                    label="Email Notifications (Currently disabled)"
-                    description={`Email notifications are currently disabled.`}
-                    placeholder={getUser()?.email ?? "Email"}
-                    value={email}
-                    disabled
-                    isInvalid={!isEmailValid}
-                    validationMessage={!isEmailValid ? "Enter a valid email" : null}
-                    onChange={(e: any) => setEmail(e.target.value)}
-                />
-            </Pane>
-            <Pane marginRight={12} display={"inline"}>
-                <Button disabled={!isDiscordUrlValid || !isUrlValid} onClick={() => save(true)} isLoading={isLoading}
-                        appearance={isModified ? "primary" : "default"}>Save</Button>
-            </Pane>
-            <Button disabled={!isDiscordUrlValid || !isUrlValid} onClick={() => {
-                setIsLoading(true);
-                save(false).then(() => {
-                    setStatusText("Saved. Sending test notification...");
-                    testNotifyFunction()
-                        .then(() => setStatusText("Sent test notification!"))
-                        .finally(() => setIsLoading(false));
-                })
-            }} appearance={isModified ? "primary" : "default"}>Save and Send Test Notification</Button>
-            <Pane marginLeft={20} display="inline"><Text>{statusText}</Text></Pane>
-        </>
-    );
+    return <>
+        <DeliveryHealth uid={uid}/>
+        <Pane marginY={20}><PushSettings uid={uid} enabled={!!settings.web_push}/></Pane>
+        <TextInputField
+            label="Discord Webhook URL"
+            description={<FormFieldDescription>Receive notifications on a Discord server <a
+                href="https://support.discord.com/hc/en-us/articles/228383668-Intro-to-Webhooks">(more details)</a>
+            </FormFieldDescription>}
+            placeholder="https://discord.com/api/webhooks/…"
+            value={discord}
+            disabled={saving}
+            isInvalid={invalidDiscord}
+            validationMessage={invalidDiscord ? "Enter a Discord webhook URL." : null}
+            onChange={e => setChanges({...changes, discord: e.target.value})}
+        />
+        <TextInputField
+            label="Webhook URL"
+            description="Receive notifications at a custom webhook URL"
+            placeholder="https://example.com/course_changed"
+            value={webhook}
+            disabled={saving}
+            isInvalid={invalidWebhook}
+            validationMessage={invalidWebhook ? "A webhook URL must start with http:// or https://" : null}
+            onChange={e => setChanges({...changes, web_hook: e.target.value})}
+        />
+        <TextInputField label="Email Notifications (Currently disabled)" disabled
+                        placeholder={user.email ?? "Email"} value={settings.email ?? ""}/>
+        <div className="flex flex-wrap items-center gap-3">
+            <Button disabled={disabled || !modified} onClick={() => save(false)} appearance="primary">Save</Button>
+            <Button disabled={disabled} onClick={() => save(true)}>Save and send test</Button>
+            <span role="status" className="text-sm">{status}</span>
+        </div>
+    </>;
 }
 
 function NotificationSettings() {
+    const location = useLocation();
+    useEffect(() => {
+        if (location.hash === "#notifications") document.getElementById("notifications")?.focus();
+    }, [location]);
+
     return (
-        <>
+        <section id="notifications" tabIndex={-1} className="scroll-mt-6">
             <Heading size={800}>Notification Settings</Heading>
-            <Text>Course notifications will be sent to all configured channels below.</Text>
+            <Text>Course alerts always appear in your <RouterLink to="/notifications">inbox</RouterLink>. External delivery is optional.</Text>
 
             <NotificationSettingsBody/>
-        </>
+        </section>
     );
 }
 
