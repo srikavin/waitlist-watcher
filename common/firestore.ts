@@ -1,8 +1,8 @@
-import {CourseDataCourse, CourseEvent} from "./events";
+import type {CourseDataCourses, CourseEvent} from "./events";
 
 export interface FSCourseDataDocument {
     lastRun: string,
-    latest: Record<string, CourseDataCourse>
+    latest: CourseDataCourses,
     timestamp: string,
     updateCount: number,
     version: 2

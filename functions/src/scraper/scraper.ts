@@ -2,6 +2,7 @@ import axios from "axios";
 import type {CheerioAPI} from "cheerio";
 const {load} = require("cheerio/slim") as Pick<typeof import("cheerio"), "load">;
 
+import type {CourseDataCourses, SectionMeeting} from "../common/events";
 import {measure} from "../telemetry";
 import * as http from "http";
 import * as https from "https";
@@ -17,39 +18,6 @@ const axiosInstance = axios.create({
     httpsAgent,
     timeout: 30000,
 });
-
-
-export interface ScrapedMeeting {
-    days?: string,
-    start?: string,
-    end?: string,
-    meetingType?: string,
-    location: {
-        buildingCode?: string,
-        classRoom?: string,
-        sectionText?: string,
-        elmsClassMessage?: string,
-    }
-}
-
-export interface ScrapedSection {
-    section: string,
-    openSeats: number,
-    totalSeats: number,
-    instructor: string,
-    waitlist: number,
-    holdfile: number
-    meetings: ScrapedMeeting[]
-}
-
-export interface ScrapedCourse {
-    course: string,
-    name: string,
-    description: string,
-    sections: Record<string, ScrapedSection>
-}
-
-export type ScrapedOutput = Record<string, ScrapedCourse>;
 
 const getCourseList = async (semester: string, prefix: string) => {
     const data = (await measure("testudo.fetch_courses", () => axiosInstance.get(COURSE_LIST_URL(semester, prefix)))).data;
@@ -85,7 +53,7 @@ const parseNumber = (val: string) => {
     return Number(val);
 }
 
-const getMeetingTimes = (section: ReturnType<CheerioAPI>, $: CheerioAPI): ScrapedMeeting[] => {
+const getMeetingTimes = (section: ReturnType<CheerioAPI>, $: CheerioAPI): SectionMeeting[] => {
     return section.find(".class-days-container > .row").toArray().map(element => {
         const meeting = $(element);
         const optionalText = (selector: string, key: string) => {
@@ -107,7 +75,7 @@ const getMeetingTimes = (section: ReturnType<CheerioAPI>, $: CheerioAPI): Scrape
     });
 }
 
-export const getSectionInformation = async (semester: string, prefix: string): Promise<ScrapedOutput> => {
+export const getSectionInformation = async (semester: string, prefix: string): Promise<CourseDataCourses> => {
     const courseData = await getCourseList(semester, prefix);
     const courseList = Object.keys(courseData).join(",");
     if (courseList.length === 0) {

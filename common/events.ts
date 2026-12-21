@@ -2,6 +2,7 @@ export interface SectionMeeting {
     days?: string,
     start?: string,
     end?: string,
+    meetingType?: string,
     location?: {
         buildingCode?: string,
         classRoom?: string,
@@ -23,6 +24,7 @@ export interface CourseDataSection {
 export interface CourseDataCourse {
     course: string,
     name: string,
+    description: string,
     sections: Record<string, CourseDataSection>,
 }
 

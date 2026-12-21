@@ -1,6 +1,5 @@
 import * as crypto from "crypto";
-import {CourseEvent} from "../common/events";
-import {ScrapedCourse, ScrapedOutput, ScrapedSection} from "./scraper";
+import type {CourseDataCourse, CourseDataCourses, CourseDataSection, CourseEvent} from "../common/events";
 
 function toOrderedString(obj: any) {
     const allKeys = new Set();
@@ -13,7 +12,7 @@ function toOrderedString(obj: any) {
 }
 
 function emitCourseEvents(events: Array<Partial<CourseEvent>>, course: string, title: string,
-                          previousCourse: Partial<ScrapedCourse>, newCourse: ScrapedCourse) {
+                          previousCourse: Partial<CourseDataCourse>, newCourse: CourseDataCourse) {
     if (previousCourse.name !== newCourse.name) {
         events.push({
             type: "course_name_changed",
@@ -35,7 +34,7 @@ function emitCourseEvents(events: Array<Partial<CourseEvent>>, course: string, t
 }
 
 function emitSectionEvents(events: Array<Partial<CourseEvent>>, course: string, title: string, section: string,
-                           previousSection: Partial<ScrapedSection>, newSection: ScrapedSection) {
+                           previousSection: Partial<CourseDataSection>, newSection: CourseDataSection) {
     if (previousSection.instructor !== newSection.instructor) {
         events.push({
             type: "instructor_changed",
@@ -114,7 +113,7 @@ function emitSectionEvents(events: Array<Partial<CourseEvent>>, course: string, 
     }
 }
 
-export const generateEvents = (previousCourses: ScrapedOutput, newCourses: ScrapedOutput, timestamp: string, semester: string): CourseEvent[] => {
+export const generateEvents = (previousCourses: CourseDataCourses, newCourses: CourseDataCourses, timestamp: string, semester: string): CourseEvent[] => {
     const events: Array<Partial<CourseEvent>> = [];
 
     for (const course in newCourses) {
