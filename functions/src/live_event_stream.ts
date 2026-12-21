@@ -19,6 +19,7 @@ type IngestEventPayload = {
 };
 
 const LIVE_STREAM_MAX_EVENTS_PER_SEMESTER = 300;
+const CLEANUP_BATCH_SIZE = 500;
 const CLEANUP_SAMPLE_RATE = 0.02;
 const LIVE_STREAM_RTDB_URL = "https://waitlist-watcher-live-events.firebaseio.com";
 
@@ -76,25 +77,17 @@ export async function streamEventsToLiveRtdb(event: CloudEvent<MessagePublishedD
 
     const snapshot = await semesterRef
         .orderByChild("timestamp_ms")
-        .limitToLast(LIVE_STREAM_MAX_EVENTS_PER_SEMESTER + 1)
+        .limitToFirst(LIVE_STREAM_MAX_EVENTS_PER_SEMESTER + CLEANUP_BATCH_SIZE)
         .get();
 
-    if (!snapshot.exists()) {
-        return;
-    }
-
     const overflow = snapshot.numChildren() - LIVE_STREAM_MAX_EVENTS_PER_SEMESTER;
-    if (overflow === 0) {
-        return;
-    }
+    if (overflow <= 0) return;
 
-    const removals: Promise<void>[] = [];
-    let seen = 0;
-    snapshot.forEach((child) => {
-        if (seen < overflow) {
-            removals.push(child.ref.remove());
-            seen++;
-        }
+    const removals: Record<string, null> = {};
+    let count = 0;
+    snapshot.forEach(child => {
+        removals[child.key!] = null;
+        return ++count === overflow;
     });
-    await Promise.all(removals);
+    await semesterRef.update(removals);
 }
