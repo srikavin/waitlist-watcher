@@ -439,7 +439,6 @@
   <url><loc>https://waitlist-watcher.web.app/department/SLLC?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/SOCY?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/SPAN?semester=202612</loc></url>
-  <url><loc>https://waitlist-watcher.web.app/department/TDPS?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/THET?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/TLPL?semester=202612</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/UNIV?semester=202612</loc></url>
@@ -708,6 +707,7 @@
   <url><loc>https://waitlist-watcher.web.app/department/EDUC?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENAE?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENAI?semester=202705</loc></url>
+  <url><loc>https://waitlist-watcher.web.app/department/ENBC?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENCE?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENCO?semester=202705</loc></url>
   <url><loc>https://waitlist-watcher.web.app/department/ENEE?semester=202705</loc></url>
