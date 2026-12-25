@@ -7,7 +7,7 @@ import type {CourseEvent} from "../common/events";
 import type {BulkWriter, CollectionReference} from "firebase-admin/firestore";
 import {compare} from "fast-json-patch";
 import {generateEvents} from "./generate_events";
-import {getSectionInformation} from "./scraper";
+import {scrapeDepartment, staggerStarts} from "./scraper";
 import {FSCourseDataDocument, FSEventsDocument} from "../common/firestore";
 import {getDatabase} from "firebase-admin/database";
 import {app} from "../common/app";
@@ -145,45 +145,40 @@ const runScraper = async (semester: string, prefix: string, publishedAt: string,
     const docRef = (fsdb.collection("course_data" + semester_code) as CollectionReference<FSCourseDataDocument>).doc(prefix)
     const currentDoc = await measure("firestore.read_course_state", () => docRef.get());
 
-    let previous: any = {
-        latest: [],
-        timestamp: -1,
-        lastRun: '',
-        updateCount: 0,
-        version: 0
-    };
-    if (currentDoc.exists) {
-        previous = currentDoc.data() as any;
-    }
+    const previous = currentDoc.data();
+    const latest = previous?.latest ?? {};
 
-    if (previous.lastRun === publishedAt) {
+    if (previous?.lastRun === publishedAt) {
         console.log("Skipping ", semester, prefix, " since lastRun is same as trigger timestamp: ", publishedAt);
         return;
     }
 
-    const data = await getSectionInformation(semester, prefix);
+    const {data, listingFetchedAt} = await scrapeDepartment(semester, prefix, previous);
     const timestamp = new Date().toISOString();
 
     if (Object.entries(data).length === 0) {
         console.warn("Scraping", semester, prefix, "had 0 courses. Ignoring results.");
+        if (previous?.listingFetchedAt != null) {
+            await docRef.update({listingFetchedAt: null});
+        }
         return;
     }
 
-    const diff = await measure("scraper.diff", () => compare(previous.latest, data, true));
-    const newUpdateCount = previous.updateCount + 1;
+    const diff = await measure("scraper.diff", () => compare(latest, data, true));
 
     console.log("Scraped ", semester, prefix, " and found ", Object.entries(data).length, " courses with ", diff.length, " changes");
 
     if (diff.length === 0) {
         if (currentDoc.exists) {
             await measure("firestore.mark_checked", () => docRef.update({
-                lastRun: publishedAt
+                lastRun: publishedAt,
+                listingFetchedAt
             }));
         }
         return;
     }
 
-    const events = await measure("scraper.generate_events", () => generateEvents(previous.latest, data, timestamp, semester));
+    const events = await measure("scraper.generate_events", () => generateEvents(latest, data, timestamp, semester));
 
     await measure("gcs.save_snapshot", () => historical_bucket.file(BUCKET_SNAPSHOT_PREFIX(semester, prefix) + timestamp + '.json').save(JSON.stringify(data), {
         contentType: "application/json",
@@ -228,9 +223,10 @@ const runScraper = async (semester: string, prefix: string, publishedAt: string,
 
     await measure("firestore.write_course_state", () => docRef.set({
         latest: data,
+        listingFetchedAt,
         timestamp: timestamp,
         lastRun: publishedAt,
-        updateCount: newUpdateCount,
+        updateCount: (previous?.updateCount ?? 0) + 1,
         version: 2
     }));
 
@@ -393,10 +389,11 @@ export const scraperLauncher = async (request: Request, forcedTier?: ScrapeTier)
     const writer = fsdb.bulkWriter({throttling: {initialOpsPerSecond: 100, maxOpsPerSecond: 100}});
     let results: PromiseSettledResult<void>[];
     try {
-        results = await Promise.allSettled(batch.map(({semester, prefix}) => {
+        const tasks = batch.map(({semester, prefix}) => () => {
             console.log("Started scraper for ", prefix);
             return measure("scraper.department", () => runScraper(semester, prefix, publishedAt, eventId, writer), {semester, department: prefix});
-        }));
+        });
+        results = await staggerStarts(tasks);
     } finally {
         await writer.close();
     }

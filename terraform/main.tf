@@ -59,12 +59,25 @@ resource "google_pubsub_topic" "prefix-update-topic" {
   name = "prefix-update"
 }
 
+moved {
+  from = google_cloud_scheduler_job.job
+  to   = google_cloud_scheduler_job.job["job"]
+}
+
 resource "google_cloud_scheduler_job" "job" {
-  name     = "scraper-launcher-job"
-  schedule = "*/5 0-5,11-23 * * *"
+  for_each = {
+    job     = "*/2 7-10,17-22 * * 1-5"
+    peak    = "* 11-16 * * 1-5"
+    weekend = "*/5 7-22 * * 0,6"
+    late    = "*/5 0,23 * * *"
+    morning = "35,40,45,50,55 6 * * *"
+  }
+
+  name     = "scraper-launcher-${each.key}"
+  schedule = each.value
 
   attempt_deadline = "320s"
-  time_zone        = "Etc/UTC"
+  time_zone        = "America/New_York"
 
   retry_config {
     retry_count        = 0

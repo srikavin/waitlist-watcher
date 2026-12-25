@@ -3,7 +3,9 @@ import type {CheerioAPI} from "cheerio";
 const {load} = require("cheerio/slim") as Pick<typeof import("cheerio"), "load">;
 
 import type {CourseDataCourses, SectionMeeting} from "../common/events";
+import type {FSCourseDataDocument} from "../common/firestore";
 import {measure} from "../telemetry";
+import {setTimeout as sleep} from "node:timers/promises";
 import * as http from "http";
 import * as https from "https";
 
@@ -75,12 +77,28 @@ const getMeetingTimes = (section: ReturnType<CheerioAPI>, $: CheerioAPI): Sectio
     });
 }
 
-export const getSectionInformation = async (semester: string, prefix: string): Promise<CourseDataCourses> => {
-    const courseData = await getCourseList(semester, prefix);
+const LISTING_TTL_MS = 60 * 60 * 1000;
+
+export const scrapeDepartment = async (
+    semester: string, prefix: string, previous?: Pick<FSCourseDataDocument, "latest" | "listingFetchedAt">
+): Promise<{data: CourseDataCourses; listingFetchedAt: number | null}> => {
+    const fetchedAt = previous?.listingFetchedAt;
+    const now = Date.now();
+    const cached = previous && typeof fetchedAt === "number" &&
+        fetchedAt <= now && now - fetchedAt < LISTING_TTL_MS &&
+        Object.keys(previous.latest).length > 0 &&
+        Object.values(previous.latest).every(c => typeof c.name === "string" && typeof c.description === "string");
+    const courseData = cached ? previous.latest : await getCourseList(semester, prefix);
+    if (!Object.keys(courseData).length) return {data: {}, listingFetchedAt: null};
+
+    const data = await fetchSections(semester, prefix, courseData);
+    const complete = Object.keys(courseData).every(id => Object.prototype.hasOwnProperty.call(data, id));
+    return {data, listingFetchedAt: complete ? (cached ? fetchedAt : now) : null};
+};
+
+async function fetchSections(semester: string, prefix: string,
+                             courseData: Record<string, {name: string; description?: string}>): Promise<CourseDataCourses> {
     const courseList = Object.keys(courseData).join(",");
-    if (courseList.length === 0) {
-        return {};
-    }
     const data = (await measure("testudo.fetch_sections", () => axiosInstance.get(SECTIONS_URL(semester, prefix, courseList)))).data;
 
     return measure("testudo.parse_sections", () => {
@@ -133,4 +151,15 @@ export const getSectionInformation = async (semester: string, prefix: string): P
             }];
         }));
     });
+}
+
+export function staggerStarts<T>(tasks: (() => Promise<T>)[]) {
+    let delay = 0;
+    return Promise.allSettled(tasks.map(async (task, index) => {
+        if (index > 0) {
+            delay += 250 + Math.floor(Math.random() * 251);
+            await sleep(delay);
+        }
+        return task();
+    }));
 }

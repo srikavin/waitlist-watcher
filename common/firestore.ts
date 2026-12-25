@@ -2,6 +2,7 @@ import type {CourseDataCourses, CourseEvent} from "./events";
 
 export interface FSCourseDataDocument {
     lastRun: string,
+    listingFetchedAt?: number | null,
     latest: CourseDataCourses,
     timestamp: string,
     updateCount: number,

@@ -24,8 +24,8 @@ test("Testudo can display waitlist and holdfile counts independently", async t =
         </div>`
     ];
     t.mock.method(axios, "create", () => ({get: async () => ({data: responses.shift()})}));
-    const {getSectionInformation} = require("../lib/scraper/scraper");
-    const {CCJS100} = await getSectionInformation("202701", "CCJS");
+    const {scrapeDepartment} = require("../lib/scraper/scraper");
+    const {data: {CCJS100}} = await scrapeDepartment("202701", "CCJS");
     assert.deepEqual(Object.values(CCJS100.sections).map(s => [s.waitlist, s.holdfile]),
         [[0, 3], [2, 0], [2, 3], [0, 0], [2, 3], [5, 7]]);
 });
