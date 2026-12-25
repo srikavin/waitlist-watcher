@@ -25,6 +25,7 @@ export interface CourseDataCourse {
     course: string,
     name: string,
     description: string,
+    individualInstructionMessage?: string,
     sections: Record<string, CourseDataSection>,
 }
 

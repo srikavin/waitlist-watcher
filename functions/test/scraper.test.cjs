@@ -29,3 +29,58 @@ test("Testudo can display waitlist and holdfile counts independently", async t =
     assert.deepEqual(Object.values(CCJS100.sections).map(s => [s.waitlist, s.holdfile]),
         [[0, 3], [2, 0], [2, 3], [0, 0], [2, 3], [5, 7]]);
 });
+
+test("department-contact courses remain in the cached listing without sections", async t => {
+    const urls = [];
+    t.mock.method(axios, "create", () => ({get: async url => {
+        urls.push(url);
+        return {data: url.includes("/sections?")
+            ? '<div class="course-sections" id="PLCY100"><div class="section"><span class="section-id">0101</span><span class="open-seats-count">1</span><span class="total-seats-count">10</span></div></div>'
+            : '<div class="course" id="PLCY100"><span class="course-title">Policy</span></div><div class="course" id="PLCY899"><span class="course-title">Research</span><div class="individual-instruction-message">Contact department for information to register for this course.</div></div>'};
+    }}));
+    delete require.cache[require.resolve("../lib/scraper/scraper")];
+    const {scrapeDepartment} = require("../lib/scraper/scraper");
+    const first = await scrapeDepartment("202701", "PLCY");
+    assert.equal(typeof first.listingFetchedAt, "number");
+    assert.deepEqual(first.data.PLCY899, {
+        course: "PLCY899", name: "Research", description: "<none>",
+        individualInstructionMessage: "Contact department for information to register for this course.", sections: {}
+    });
+    const second = await scrapeDepartment("202701", "PLCY", {latest: first.data, listingFetchedAt: first.listingFetchedAt});
+    assert.deepEqual(second, first);
+    assert.equal(urls.length, 3);
+    assert.match(urls[2], /\/sections\?/);
+});
+
+test("other missing courses invalidate the listing cache", async t => {
+    t.mock.method(axios, "create", () => ({get: async url => ({data: url.includes("/sections?")
+        ? '<div class="course-sections" id="PLCY100"></div>'
+        : '<div class="course" id="PLCY100"></div><div class="course" id="PLCY200"></div>'})}));
+    delete require.cache[require.resolve("../lib/scraper/scraper")];
+    const {scrapeDepartment} = require("../lib/scraper/scraper");
+    const result = await scrapeDepartment("202701", "PLCY");
+    assert.equal(result.listingFetchedAt, null);
+    assert.deepEqual(Object.keys(result.data), ["PLCY100"]);
+});
+
+test("an empty sections response does not replace ordinary courses with contact courses", async t => {
+    t.mock.method(axios, "create", () => ({get: async url => ({data: url.includes("/sections?")
+        ? ""
+        : '<div class="course" id="PLCY100"></div><div class="course" id="PLCY899"><div class="individual-instruction-message">Contact the department.</div></div>'})}));
+    delete require.cache[require.resolve("../lib/scraper/scraper")];
+    const {scrapeDepartment} = require("../lib/scraper/scraper");
+    const result = await scrapeDepartment("202701", "PLCY");
+    assert.deepEqual(result, {data: {}, listingFetchedAt: null});
+});
+
+test("an empty sections response retains a department containing only contact courses", async t => {
+    t.mock.method(axios, "create", () => ({get: async url => ({data: url.includes("/sections?")
+        ? ""
+        : '<div class="course" id="PLCY899"><div class="individual-instruction-message">Contact the department.</div></div>'})}));
+    delete require.cache[require.resolve("../lib/scraper/scraper")];
+    const {scrapeDepartment} = require("../lib/scraper/scraper");
+    const result = await scrapeDepartment("202701", "PLCY");
+    assert.equal(result.data.PLCY899.individualInstructionMessage, "Contact the department.");
+    assert.deepEqual(result.data.PLCY899.sections, {});
+    assert.equal(typeof result.listingFetchedAt, "number");
+});

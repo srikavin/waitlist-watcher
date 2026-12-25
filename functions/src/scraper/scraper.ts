@@ -33,11 +33,13 @@ const getCourseList = async (semester: string, prefix: string) => {
                 courseTitle = course.parent().find(".course-title").eq(i);
             }
             const description = course.find(".approved-course-texts-container").first();
+            const individualInstruction = course.find(".individual-instruction-message").first();
             return [course.attr("id")!, {
                 name: courseTitle.text() || "<unknown>",
                 description: description.length
                     ? description.text().trim().replace(/\t/g, "").replace(/\n\s*\n/g, '\n')
-                    : "<none>"
+                    : "<none>",
+                ...(individualInstruction.length ? {individualInstructionMessage: individualInstruction.text()} : {})
             }];
         }));
     });
@@ -97,7 +99,7 @@ export const scrapeDepartment = async (
 };
 
 async function fetchSections(semester: string, prefix: string,
-                             courseData: Record<string, {name: string; description?: string}>): Promise<CourseDataCourses> {
+                             courseData: Record<string, {name: string; description?: string; individualInstructionMessage?: string}>): Promise<CourseDataCourses> {
     const courseList = Object.keys(courseData).join(",");
     const data = (await measure("testudo.fetch_sections", () => axiosInstance.get(SECTIONS_URL(semester, prefix, courseList)))).data;
 
@@ -116,13 +118,29 @@ async function fetchSections(semester: string, prefix: string,
                 ignoredCourses: courseSectionElements.length - requestedCourseSectionElements.length,
             });
         }
-        return Object.fromEntries(requestedCourseSectionElements.map(element => {
+        if (Object.values(courseData).some(course => course.individualInstructionMessage === undefined) &&
+            !requestedCourseSectionElements.some(element =>
+                courseData[$(element).attr("id")!].individualInstructionMessage === undefined)) {
+            return {};
+        }
+        const courses: CourseDataCourses = Object.fromEntries(Object.entries(courseData)
+            .filter(([, course]) => course.individualInstructionMessage !== undefined)
+            .map(([id, course]) => [id, {
+                course: id,
+                name: course.name,
+                description: course.description ?? "<none>",
+                individualInstructionMessage: course.individualInstructionMessage,
+                sections: {}
+            }]));
+        for (const element of requestedCourseSectionElements) {
             const course = $(element);
             const courseId = course.attr("id")!;
-            return [courseId, {
+            courses[courseId] = {
                 course: courseId,
                 name: courseData[courseId]?.name ?? "<unknown>",
                 description: courseData[courseId]?.description ?? "<none>",
+                ...(courseData[courseId]?.individualInstructionMessage !== undefined
+                    ? {individualInstructionMessage: courseData[courseId].individualInstructionMessage} : {}),
                 sections: Object.fromEntries(course.find(".section").toArray().map(element => {
                     const section = $(element);
                     // Testudo uses the same class for both counts and can omit either one.
@@ -148,8 +166,9 @@ async function fetchSections(semester: string, prefix: string,
                         holdfile
                     }];
                 }))
-            }];
-        }));
+            };
+        }
+        return courses;
     });
 }
 
